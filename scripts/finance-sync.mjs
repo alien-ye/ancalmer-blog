@@ -1,5 +1,5 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { githubApi } from "./github-api.mjs";
+import { githubApi, publicSnapshotReader } from "./github-api.mjs";
 import { loadHistory } from "./finance-store.mjs";
 import { validateSnapshot } from "../src/lib/finance-core.ts";
 
@@ -15,7 +15,7 @@ const snapshots = demo
         ),
       ),
     ]
-  : await loadHistory(githubApi());
+  : await loadHistory(githubApi(), { readSnapshot: publicSnapshotReader() });
 const output = new URL("../public/finance-data.json", import.meta.url);
 await mkdir(new URL("../public/", import.meta.url), { recursive: true });
 const temporary = new URL("../public/finance-data.json.tmp", import.meta.url);

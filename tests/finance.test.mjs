@@ -14,7 +14,11 @@ import {
   loadHistory,
   snapshotText,
 } from "../scripts/finance-store.mjs";
-import { githubApi, GitHubError } from "../scripts/github-api.mjs";
+import {
+  githubApi,
+  GitHubError,
+  publicSnapshotReader,
+} from "../scripts/github-api.mjs";
 
 const example = JSON.parse(
   await readFile(
@@ -436,4 +440,40 @@ test("API transport uses authenticated JSON and supports HTTP 204", async () => 
   assert.equal(request.options.headers.Authorization, "Bearer unit-test-token");
   assert.equal(JSON.parse(request.options.body).event_type, "finance_snapshot");
   await assert.rejects(api("https://other.invalid"), /repository-relative/);
+});
+
+test("public archive downloads are commit-pinned and do not forward tokens", async () => {
+  let request;
+  const reader = publicSnapshotReader({
+    repository: "owner/repo",
+    fetcher: async (url, options) => {
+      request = { url, options };
+      return new Response(JSON.stringify(example), { status: 200 });
+    },
+  });
+  const commit = "a".repeat(40);
+  const result = await reader(commit, "snapshots/2026-12-11.json");
+  assert.equal(result.valuationDate, "2026-12-11");
+  assert.ok(request.url.includes(`/${commit}/snapshots/2026-12-11.json`));
+  assert.equal(request.options.headers.Authorization, undefined);
+  await assert.rejects(
+    reader("main", "snapshots/2026-12-11.json"),
+    /immutable/,
+  );
+  await assert.rejects(reader(commit, "../credentials.json"), /immutable/);
+});
+
+test("history loading uses a fixed number of REST calls with a public reader", async () => {
+  const first = report("2026-12-10"),
+    second = report();
+  const store = fakeArchive([first, second]);
+  const rows = await loadHistory(store.api, {
+    readSnapshot: async (commit, path) => {
+      assert.equal(commit, store.head());
+      return path.includes("2026-12-10") ? first : second;
+    },
+  });
+  assert.equal(rows.length, 2);
+  assert.equal(store.calls.length, 3);
+  assert.ok(store.calls.every((call) => !call.path.includes("/git/blobs/")));
 });
