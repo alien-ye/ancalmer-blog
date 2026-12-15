@@ -2,6 +2,12 @@
 
 Josh Ye 的个人博客，目标域名是 <https://ancalmer.com>。Astro 静态构建，文章保存在 Markdown 文件中。
 
+## 理财看板
+
+访问 <https://ancalmer.com/finance/>。bot 发送完整 JSON 快照后，GitHub Actions 自动校验、归档到 `data/finance` 分支并更新网站。支持历史日期、已知收益走势、今日 / 一周年化对比和小计差异提示。
+
+完整 HTTP 请求、token 配置、Node.js / Python 发送示例与补报规则见 [bot 接入说明](docs/finance-bot.md)。本地可运行 `pnpm run finance:demo` 准备示例，再运行 `pnpm run dev` 查看。正式报送后自动隐藏示例。
+
 ## 本地使用
 
 ```sh

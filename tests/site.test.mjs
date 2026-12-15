@@ -23,6 +23,7 @@ test("published routes have canonical URLs and accessible navigation", async () 
     "posts/index.html",
     "about/index.html",
     "posts/welcome/index.html",
+    "finance/index.html",
   ]) {
     const html = await readFile(path.join(root, route), "utf8");
     assert.match(html, /lang="zh-CN"/);
@@ -69,6 +70,7 @@ test("draft content is excluded from routes, listings and sitemap", async () => 
 test("sitemap is retained without RSS or GitHub profile links", async () => {
   const xml = await readFile(path.join(root, "sitemap.xml"), "utf8");
   assert.ok(xml.includes("https://ancalmer.com/posts/welcome/"));
+  assert.ok(xml.includes("https://ancalmer.com/finance/"));
   assert.ok(!xml.includes("localhost"));
   await assert.rejects(access(path.join(root, "rss.xml")), { code: "ENOENT" });
   for (const file of (await files(root)).filter((file) =>

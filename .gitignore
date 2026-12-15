@@ -6,7 +6,9 @@ dist/
 *.key
 *.pem
 .venv/
+__pycache__/
 .codectx/
 .DS_Store
 playwright-report/
 test-results/
+/public/finance-data.json*
