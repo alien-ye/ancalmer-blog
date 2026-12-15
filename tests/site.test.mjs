@@ -54,7 +54,7 @@ test("every internal page link and local asset resolves in the production build"
   }
 });
 
-test("draft content is excluded from routes, listings, RSS and sitemap", async () => {
+test("draft content is excluded from routes, listings and sitemap", async () => {
   const output = await files(root);
   assert.equal(
     output.some((file) => file.includes("my-first-note")),
@@ -66,10 +66,15 @@ test("draft content is excluded from routes, listings, RSS and sitemap", async (
   }
 });
 
-test("RSS and sitemap include the published post with the production domain", async () => {
-  for (const file of ["rss.xml", "sitemap.xml"]) {
-    const xml = await readFile(path.join(root, file), "utf8");
-    assert.ok(xml.includes("https://ancalmer.com/posts/welcome/"));
-    assert.ok(!xml.includes("localhost"));
+test("sitemap includes the published post and RSS is disabled", async () => {
+  const xml = await readFile(path.join(root, "sitemap.xml"), "utf8");
+  assert.ok(xml.includes("https://ancalmer.com/posts/welcome/"));
+  assert.ok(!xml.includes("localhost"));
+  await assert.rejects(access(path.join(root, "rss.xml")), { code: "ENOENT" });
+  for (const file of (await files(root)).filter((file) =>
+    file.endsWith(".html"),
+  )) {
+    const html = await readFile(file, "utf8");
+    assert.doesNotMatch(html, /application\/rss\+xml|href="\/rss\.xml"/);
   }
 });

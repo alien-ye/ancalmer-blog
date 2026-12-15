@@ -26,12 +26,6 @@ const path = Astro.url.pathname;
     <meta property="og:site_name" content={site.name} />
     <link rel="canonical" href={canonical} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link
-      rel="alternate"
-      type="application/rss+xml"
-      title="Ancalmer RSS"
-      href="/rss.xml"
-    />
     <title>{fullTitle}</title>
   </head>
   <body>
@@ -74,7 +68,6 @@ const path = Astro.url.pathname;
         </div>
         <div class="footer-links">
           <a href={site.github}>GitHub ↗</a>
-          <a href="/rss.xml">RSS ↗</a>
           <span>© {new Date().getFullYear()} Josh Ye</span>
         </div>
       </footer>
