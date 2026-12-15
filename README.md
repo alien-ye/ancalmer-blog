@@ -19,9 +19,22 @@ pnpm run test
 pnpm run preview
 ```
 
-测试检查构建后的页面、内部链接、资源、草稿隔离、RSS 和站点地图。`pnpm run test` 前需要先构建。
+测试检查构建后的页面、内部链接、资源、草稿隔离、站点地图，以及 RSS 和 GitHub 个人主页入口已移除。`pnpm run test` 前需要先构建。
 
 ## 写文章
+
+### 直接在 GitHub 网页写
+
+1. 打开[文章目录](https://github.com/alien-ye/ancalmer-blog/tree/main/src/content/posts)。
+2. 点击 **Add file → Create new file**，输入英文短横线文件名，例如 `reading-notes.md`。
+3. 粘贴下面的模板，用 Markdown 写正文。使用 **Preview** 检查文字排版。
+4. 发布时设置正确日期，并将 `draft` 改为 `false`。
+5. 点击 **Commit changes**，选择创建新分支并打开 Pull Request。
+6. 等 PR 的 build 检查通过后，合并到 `main`。部署工作流成功后，文章会出现在网站上。
+
+修改已有文章时，在同一目录打开对应文件，点击铅笔图标编辑，再提交 PR。
+
+### 文章模板
 
 在 `src/content/posts/` 新建英文短横线命名的 `.md` 文件，例如 `reading-notes.md`：
 
@@ -37,18 +50,35 @@ draft: true
 在这里写 Markdown 正文。
 ```
 
-准备好以后，将 `draft` 改为 `false`，提交 PR 并合并。草稿和未来日期的文章不会出现在公开页面、RSS 或站点地图。未来文章需要在日期到达后重新构建；没有定时发布任务。
+准备好以后，将 `draft` 改为 `false`，提交 PR 并合并。草稿和未来日期的文章不会出现在网页或站点地图。未来文章需要在日期到达后重新构建；没有定时发布任务。
+
+本仓库是公开的，`draft: true` 只隐藏网页展示，草稿源码仍然公开。私人草稿请保留在本地。
+
+文件名决定文章地址：`reading-notes.md` 发布后是 `https://ancalmer.com/posts/reading-notes/`。发布后尽量保留文件名，避免旧链接失效。
+
+### 在本地写和预览
+
+源码目录是 `/home/alien/repo/ancalmer-blog`。用编辑器在 `src/content/posts/` 中写文章，然后运行：
+
+```sh
+cd /home/alien/repo/ancalmer-blog
+pnpm run dev
+```
+
+浏览器打开终端输出的地址即可预览。草稿默认隐藏；要在本地查看完整文章，可以临时设为 `draft: false`，尚未准备发布时不提交该变更。
+
+图片放在 `public/images/` 中，在正文使用 `![图片说明](/images/example.jpg)` 引用。
 
 `welcome.md` 是准备的开站文案，可以直接修改或改为草稿。`my-first-note.md` 是不发布的草稿模板。
 
 ## 修改个人信息
 
-- `src/site.ts`：站点名称、简介、作者、GitHub 链接和已验证的公开邮箱。
+- `src/site.ts`：站点名称、简介、作者，以及默认隐藏的邮箱配置。
 - `src/pages/index.astro`：首页介绍。
 - `src/pages/about.astro`：关于页。
 - `src/styles/global.css`：配色、排版和响应式样式。
 
-公开联系方式预留为 `joshye@ancalmer.com`。邮箱转发验证成功后再设置 `src/site.ts` 中的 `email`，网站才会显示邮件链接。接收转发的私人邮箱不写入仓库。
+按用户偏好，`src/site.ts` 中的 `email` 保持为空，博客不显示邮箱联系方式。接收转发的私人邮箱不写入仓库。
 
 ## GitHub Pages 部署
 

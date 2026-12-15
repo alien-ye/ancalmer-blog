@@ -2,8 +2,7 @@ export const site = {
   name: "Ancalmer",
   author: "Josh Ye",
   description: "慢一点，想清楚，写下来。Josh Ye 的个人博客。",
-  github: "https://github.com/alien-ye",
-  // Enable after Cloudflare routing has been verified with a real test email.
+  // Keep the contact email hidden on public pages.
   email: "",
 };
 
