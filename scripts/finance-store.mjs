@@ -94,7 +94,7 @@ export async function persistSnapshot(input, api, { now = new Date() } = {}) {
   throw new Error("Archive write conflicted repeatedly");
 }
 
-export async function loadHistory(api) {
+export async function loadHistory(api, { readSnapshot } = {}) {
   const ref = await api(refPath, { allow404: true });
   if (!ref) return [];
   const head = await api(`/git/commits/${ref.object.sha}`);
@@ -115,10 +115,16 @@ export async function loadHistory(api) {
     snapshots.push(
       ...(await Promise.all(
         entries.slice(start, start + 6).map(async (entry) => {
-          const blob = await api(`/git/blobs/${entry.sha}`);
-          if (blob.encoding !== "base64")
-            throw new Error("Unsupported archive blob encoding");
-          const snapshot = validateSnapshot(decode(blob.content));
+          let raw;
+          if (readSnapshot)
+            raw = await readSnapshot(ref.object.sha, entry.path);
+          else {
+            const blob = await api(`/git/blobs/${entry.sha}`);
+            if (blob.encoding !== "base64")
+              throw new Error("Unsupported archive blob encoding");
+            raw = decode(blob.content);
+          }
+          const snapshot = validateSnapshot(raw);
           if (`snapshots/${snapshot.valuationDate}.json` !== entry.path)
             throw new Error("Archive date does not match its filename");
           return snapshot;
