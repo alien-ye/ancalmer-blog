@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.astro/
+.env*
+!.env.example
+*.key
+*.pem
+.venv/
+.codectx/
+.DS_Store
+playwright-report/
+test-results/

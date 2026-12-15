@@ -1,0 +1,75 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdir, readFile, access } from "node:fs/promises";
+import path from "node:path";
+
+const root = path.resolve("dist");
+async function files(dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  return (
+    await Promise.all(
+      entries.map((entry) =>
+        entry.isDirectory()
+          ? files(path.join(dir, entry.name))
+          : path.join(dir, entry.name),
+      ),
+    )
+  ).flat();
+}
+
+test("published routes have canonical URLs and accessible navigation", async () => {
+  for (const route of [
+    "index.html",
+    "posts/index.html",
+    "about/index.html",
+    "posts/welcome/index.html",
+  ]) {
+    const html = await readFile(path.join(root, route), "utf8");
+    assert.match(html, /lang="zh-CN"/);
+    assert.match(html, /rel="canonical" href="https:\/\/ancalmer\.com\//);
+    assert.match(html, /href="#main"/);
+    assert.match(html, /aria-label="主导航"/);
+  }
+});
+
+test("every internal page link and local asset resolves in the production build", async () => {
+  for (const file of (await files(root)).filter((file) =>
+    file.endsWith(".html"),
+  )) {
+    const html = await readFile(file, "utf8");
+    for (const match of html.matchAll(
+      /(?:href|src)="(\/[^"#?]*)(?:[?#][^"]*)?"/g,
+    )) {
+      if (match[1].startsWith("//")) continue;
+      const urlPath = decodeURIComponent(match[1]);
+      const target = path.join(
+        root,
+        urlPath.endsWith("/") ? `${urlPath}index.html` : urlPath,
+      );
+      await assert.doesNotReject(
+        access(target),
+        `${path.relative(root, file)} has a broken link: ${urlPath}`,
+      );
+    }
+  }
+});
+
+test("draft content is excluded from routes, listings, RSS and sitemap", async () => {
+  const output = await files(root);
+  assert.equal(
+    output.some((file) => file.includes("my-first-note")),
+    false,
+  );
+  for (const file of output.filter((file) => /\.(html|xml)$/.test(file))) {
+    const content = await readFile(file, "utf8");
+    assert.doesNotMatch(content, /我的第一篇笔记|my-first-note/);
+  }
+});
+
+test("RSS and sitemap include the published post with the production domain", async () => {
+  for (const file of ["rss.xml", "sitemap.xml"]) {
+    const xml = await readFile(path.join(root, file), "utf8");
+    assert.ok(xml.includes("https://ancalmer.com/posts/welcome/"));
+    assert.ok(!xml.includes("localhost"));
+  }
+});

@@ -1,0 +1,20 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import PostList from "../../components/PostList.astro";
+import { publishedPosts } from "../../lib/posts";
+const posts = await publishedPosts();
+---
+
+<Layout title="文章">
+  <header class="page-intro">
+    <p class="eyebrow">
+      THE NOTEBOOK · {String(posts.length).padStart(2, "0")}
+    </p>
+    <h1>写下的，留下的。</h1>
+    <p>技术、阅读，还有一些未完成的思考。</p>
+  </header>
+  <PostList posts={posts} />
+  {posts.length === 0 && (
+    <p class="empty">第一篇文章正在酝酿，欢迎过些时候再来。</p>
+  )}
+</Layout>
