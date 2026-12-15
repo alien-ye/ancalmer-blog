@@ -1,0 +1,284 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { financeHistory } from "../lib/finance";
+import {
+  visibleSnapshots,
+  summarize,
+  money,
+  percent,
+  safeJson,
+} from "../lib/finance-core";
+import "../styles/finance.css";
+
+const history = await financeHistory();
+const snapshots = visibleSnapshots(history.snapshots);
+const latest = snapshots.at(-1);
+const historicalProducts = [
+  ...new Map(
+    snapshots
+      .flatMap((snapshot) => snapshot.products)
+      .map((product) => [product.id, product] as const),
+  ).values(),
+];
+const summary = latest ? summarize(latest) : null;
+const weekly =
+  latest?.products
+    .map((product) => product.weeklyAnnualizedPct)
+    .filter((value): value is number => value !== null) ?? [];
+const warnings =
+  summary?.banks.filter(
+    (bank) => bank.discrepancyCents !== null && bank.discrepancyCents !== 0,
+  ) ?? [];
+---
+
+<Layout
+  title="理财看板"
+  description="按日记录理财收益、产品年化表现与数据更新状态。"
+>
+  <div class="finance-page" id="finance-dashboard">
+    <header class="finance-intro">
+      <div>
+        <p class="eyebrow">THE DAILY LEDGER</p>
+        <h1>收益，看得见。</h1>
+        <p>记录每天的变化，也保留尚未公布的空白。</p>
+      </div>
+      <label class="finance-date">
+        口径日期
+        <select
+          id="finance-date"
+          disabled={!latest}
+          aria-label="选择净值口径日期"
+        >
+          {snapshots.length ? (
+            snapshots
+              .slice()
+              .reverse()
+              .map((snapshot) => (
+                <option value={snapshot.valuationDate}>
+                  {snapshot.valuationDate}
+                </option>
+              ))
+          ) : (
+            <option>暂无记录</option>
+          )}
+        </select>
+      </label>
+    </header>
+    <p id="finance-status" class="finance-status" aria-live="polite">
+      {latest
+        ? latest.isExample
+          ? "示例数据 · 等待 bot 首次正式上报"
+          : `最近口径：${latest.valuationDate}`
+        : "暂无数据，等待首次更新。"}
+    </p>
+    <div class="finance-stats" aria-live="polite">
+      <section class="finance-stat">
+        <h2>当日已知收益</h2>
+        <p class="finance-value" id="finance-income">
+          {summary ? money(summary.totalCents, true) : "—"}
+          <span> 元</span>
+        </p>
+        <p id="finance-coverage">
+          {summary
+            ? `金额已公布 ${summary.known} / ${latest!.products.length} 只`
+            : "仅统计已知持仓对应的产品收益"}
+        </p>
+      </section>
+      <section class="finance-stat">
+        <h2>当日数据待公布</h2>
+        <p class="finance-value" id="finance-pending">
+          {summary?.pending ?? "—"}
+          <span> 只</span>
+        </p>
+        <p>未公布与真实零收益分别保留</p>
+      </section>
+      <section class="finance-stat">
+        <h2>一周年化最高</h2>
+        <p class="finance-value" id="finance-weekly-max">
+          {weekly.length ? percent(Math.max(...weekly)) : "—"}
+        </p>
+        <p>单个产品表现，不代表账户收益率</p>
+      </section>
+    </div>
+    <div
+      id="finance-warnings"
+      class="finance-warnings"
+      role="status"
+      hidden={!warnings.length}
+    >
+      {warnings.map((bank) => (
+        <p>
+          {bank.bank}金额待核对：逐项 {money(bank.calculatedCents)} 元，原报小计{" "}
+          {money(bank.reportedCents)} 元，相差{" "}
+          {money(Math.abs(bank.discrepancyCents!))} 元。
+        </p>
+      ))}
+    </div>
+    <section class="finance-section" aria-labelledby="finance-history-title">
+      <div class="finance-section-header">
+        <div>
+          <p class="eyebrow">DAY BY DAY</p>
+          <h2 id="finance-history-title">每日已知收益</h2>
+        </div>
+        <div class="finance-segments" aria-label="历史范围">
+          {[7, 30, 90].map((days) => (
+            <button type="button" data-days={days} aria-pressed={days === 30}>
+              近 {days} 天
+            </button>
+          ))}
+        </div>
+      </div>
+      <div class="finance-history-controls">
+        <div class="finance-segments" aria-label="历史指标">
+          <button type="button" data-history="income" aria-pressed="true">
+            已知收益
+          </button>
+          <button type="button" data-history="weekly" aria-pressed="false">
+            产品一周年化
+          </button>
+        </div>
+        <label
+          class="finance-history-product"
+          id="finance-history-product-label"
+          hidden
+        >
+          选择产品
+          <select id="finance-history-product" aria-label="选择历史年化产品">
+            {historicalProducts.map((product) => (
+              <option value={product.id}>
+                {product.bank} · {product.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div id="finance-history-chart" class="finance-chart" aria-live="polite">
+        <p class="finance-empty">
+          {latest
+            ? snapshots.length === 1
+              ? "当前仅有一天记录；后续更新后逐日积累历史。"
+              : `已记录 ${snapshots.length} 天。`
+            : "首次更新后在这里展示真实历史。"}
+        </p>
+      </div>
+      <p class="finance-chart-note">
+        仅统计各日已公布金额；缺失日期不补零，部分公布的记录会单独标记。
+      </p>
+    </section>
+    <section class="finance-section" aria-labelledby="finance-rates-title">
+      <div class="finance-section-header">
+        <div>
+          <p class="eyebrow">PRODUCTS AT A GLANCE</p>
+          <h2 id="finance-rates-title">产品年化对比</h2>
+        </div>
+        <div class="finance-segments" aria-label="年化口径">
+          <button
+            type="button"
+            data-metric="weeklyAnnualizedPct"
+            aria-pressed="true"
+          >
+            一周年化
+          </button>
+          <button
+            type="button"
+            data-metric="dailyAnnualizedPct"
+            aria-pressed="false"
+          >
+            今日年化
+          </button>
+        </div>
+      </div>
+      <p class="finance-chart-note" id="finance-rate-coverage">
+        {latest
+          ? `一周年化已公布 ${weekly.length} / ${latest.products.length} 只`
+          : "等待产品数据"}
+      </p>
+      <div id="finance-rate-chart" class="finance-rate-list" aria-live="polite">
+        {latest?.products.map((product) => (
+          <div class="finance-rate">
+            <span>
+              {product.name}
+              <small>{product.bank}</small>
+            </span>
+            <span class="finance-rate-track" aria-hidden="true"></span>
+            <strong>{percent(product.weeklyAnnualizedPct)}</strong>
+          </div>
+        ))}
+      </div>
+    </section>
+    <section class="finance-section" aria-labelledby="finance-products-title">
+      <div class="finance-section-header">
+        <div>
+          <p class="eyebrow">THE DETAILS</p>
+          <h2 id="finance-products-title">产品明细</h2>
+        </div>
+        <span class="finance-chart-note" id="finance-product-count">
+          {latest ? `${latest.products.length} 只产品` : "暂无产品"}
+        </span>
+      </div>
+      <div class="finance-table-wrap">
+        <table class="finance-table">
+          <thead>
+            <tr>
+              <th>银行 / 产品</th>
+              <th>持有期</th>
+              <th>今日年化</th>
+              <th>一周年化</th>
+              <th>今日收益（元）</th>
+            </tr>
+          </thead>
+          <tbody id="finance-products">
+            {latest?.products
+              .slice()
+              .sort(
+                (a, b) =>
+                  a.bank.localeCompare(b.bank, "zh-CN") ||
+                  a.id.localeCompare(b.id),
+              )
+              .map((product) => (
+                <tr>
+                  <td>
+                    <small>{product.bank}</small>
+                    {product.name}
+                  </td>
+                  <td>
+                    {product.holdingDays === null
+                      ? "—"
+                      : `${product.holdingDays}天`}
+                  </td>
+                  <td>{percent(product.dailyAnnualizedPct)}</td>
+                  <td>{percent(product.weeklyAnnualizedPct)}</td>
+                  <td>{money(product.dailyIncomeCents)}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+      <div class="finance-bank-totals" id="finance-bank-totals">
+        {summary?.banks.map((bank) => (
+          <span>
+            {bank.bank}已知收益：{money(bank.calculatedCents, true)} 元 ·{" "}
+            {bank.known}/{bank.products.length} 只
+          </span>
+        ))}
+      </div>
+    </section>
+    <footer class="finance-footnote">
+      <p id="finance-reported-at">
+        {latest
+          ? `数据报送：${new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Singapore", dateStyle: "medium", timeStyle: "short" }).format(new Date(latest.reportedAt))}（UTC+8）`
+          : "等待首次报送"}
+      </p>
+      <p id="finance-source">{latest?.source}</p>
+      <p>历史与当前记录均为数据展示，不作为收益承诺。</p>
+    </footer>
+    <script
+      id="finance-snapshots"
+      type="application/json"
+      set:html={safeJson({ snapshots })}
+    />
+  </div>
+</Layout>
+<script>
+  import "../scripts/finance-dashboard";
+</script>

@@ -56,6 +56,12 @@ const path = Astro.url.pathname;
           >
             关于
           </a>
+          <a
+            href="/finance/"
+            aria-current={path === "/finance/" ? "page" : undefined}
+          >
+            理财
+          </a>
         </nav>
       </header>
       <main id="main">

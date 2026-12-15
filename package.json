@@ -18,13 +18,17 @@
     "check": "astro check",
     "lint": "prettier --check .",
     "format": "prettier --write .",
-    "test": "node --test tests/site.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "finance:sync": "node scripts/finance-sync.mjs",
+    "finance:demo": "node scripts/finance-sync.mjs --demo",
+    "finance:send": "node scripts/send-finance-snapshot.mjs"
   },
   "dependencies": {
     "astro": "7.5.1"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
+    "@types/node": "^24.19.5",
     "prettier": "^3.7.0",
     "prettier-plugin-astro": "1.1.2",
     "typescript": "^5.9.0"
