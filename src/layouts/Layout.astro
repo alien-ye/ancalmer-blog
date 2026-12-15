@@ -1,0 +1,83 @@
+---
+import "../styles/global.css";
+import { site } from "../site";
+interface Props {
+  title?: string;
+  description?: string;
+  article?: boolean;
+}
+const { title, description = site.description, article = false } = Astro.props;
+const fullTitle = title ? `${title} · ${site.name}` : `${site.name} · Josh Ye`;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const path = Astro.url.pathname;
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#f7f6f2" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:type" content={article ? "article" : "website"} />
+    <meta property="og:site_name" content={site.name} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title="Ancalmer RSS"
+      href="/rss.xml"
+    />
+    <title>{fullTitle}</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">
+      跳到正文
+    </a>
+    <div class="shell">
+      <header class="site-header">
+        <a class="brand" href="/" aria-label="Ancalmer 首页">
+          <span class="brand-mark" aria-hidden="true">
+            a.
+          </span>
+          ancalmer<span class="brand-dot">●</span>
+        </a>
+        <nav aria-label="主导航">
+          <a href="/" aria-current={path === "/" ? "page" : undefined}>
+            首页
+          </a>
+          <a
+            href="/posts/"
+            aria-current={path.startsWith("/posts/") ? "page" : undefined}
+          >
+            文章
+          </a>
+          <a
+            href="/about/"
+            aria-current={path === "/about/" ? "page" : undefined}
+          >
+            关于
+          </a>
+        </nav>
+      </header>
+      <main id="main">
+        <slot />
+      </main>
+      <footer class="site-footer">
+        <div>
+          <a href="/">Ancalmer</a>
+          <span>一个持续生长的个人角落。</span>
+        </div>
+        <div class="footer-links">
+          <a href={site.github}>GitHub ↗</a>
+          <a href="/rss.xml">RSS ↗</a>
+          <span>© {new Date().getFullYear()} Josh Ye</span>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

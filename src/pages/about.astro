@@ -1,0 +1,44 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { site } from "../site";
+---
+
+<Layout title="关于">
+  <header class="page-intro">
+    <p class="eyebrow">A LITTLE ABOUT ME</p>
+    <h1>你好，我是 Josh。</h1>
+    <p>欢迎来到 Ancalmer，我在互联网上的一小块自留地。</p>
+  </header>
+  <div class="about-grid">
+    <div class="prose">
+      <h2>一个可以慢慢写的地方</h2>
+      <p>
+        这里用来放技术探索、项目记录、阅读笔记，以及日常生活里值得留下的想法。
+      </p>
+      <p>
+        文章不必很长，也不必面面俱到。先把观察和问题写下来，再在实践中继续补充。
+      </p>
+      <h2>保持联系</h2>
+      <p>
+        你可以在 <a href={site.github}>GitHub</a> 找到我的项目，或通过{" "}
+        <a href="/rss.xml">RSS</a> 订阅这里的新文章。
+      </p>
+      {site.email && (
+        <p>
+          也欢迎写信：<a href={`mailto:${site.email}`}>{site.email}</a>。
+        </p>
+      )}
+    </div>
+    <aside class="about-card">
+      <span class="small-star" aria-hidden="true">
+        ✳
+      </span>
+      <p>
+        保持好奇，
+        <br />
+        按自己的节奏。
+      </p>
+      <span class="eyebrow">ANCALMER.COM</span>
+    </aside>
+  </div>
+</Layout>
