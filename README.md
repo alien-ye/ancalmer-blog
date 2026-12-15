@@ -19,7 +19,7 @@ pnpm run test
 pnpm run preview
 ```
 
-测试检查构建后的页面、内部链接、资源、草稿隔离、站点地图，以及 RSS 已关闭。`pnpm run test` 前需要先构建。
+测试检查构建后的页面、内部链接、资源、草稿隔离、站点地图，以及 RSS 和 GitHub 个人主页入口已移除。`pnpm run test` 前需要先构建。
 
 ## 写文章
 
@@ -73,7 +73,7 @@ pnpm run dev
 
 ## 修改个人信息
 
-- `src/site.ts`：站点名称、简介、作者、GitHub 链接和已验证的公开邮箱。
+- `src/site.ts`：站点名称、简介、作者，以及默认隐藏的邮箱配置。
 - `src/pages/index.astro`：首页介绍。
 - `src/pages/about.astro`：关于页。
 - `src/styles/global.css`：配色、排版和响应式样式。

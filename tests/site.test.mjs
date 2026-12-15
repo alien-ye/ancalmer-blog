@@ -66,7 +66,7 @@ test("draft content is excluded from routes, listings and sitemap", async () => 
   }
 });
 
-test("sitemap includes the published post and RSS is disabled", async () => {
+test("sitemap is retained without RSS or GitHub profile links", async () => {
   const xml = await readFile(path.join(root, "sitemap.xml"), "utf8");
   assert.ok(xml.includes("https://ancalmer.com/posts/welcome/"));
   assert.ok(!xml.includes("localhost"));
@@ -76,5 +76,6 @@ test("sitemap includes the published post and RSS is disabled", async () => {
   )) {
     const html = await readFile(file, "utf8");
     assert.doesNotMatch(html, /application\/rss\+xml|href="\/rss\.xml"/);
+    assert.doesNotMatch(html, /href="https:\/\/github\.com\/alien-ye\/?"/);
   }
 });
