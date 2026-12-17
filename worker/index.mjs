@@ -4,6 +4,7 @@ import {
   snapshot,
   change,
   publish,
+  cacheSnapshot,
   LinearFailure,
   Invalid,
   Conflict,
@@ -117,8 +118,20 @@ export async function handle(req, env, ctx, { verifyKey, call } = {}) {
         return env.ASSETS.fetch(req);
     }
     if (!bot && pathname !== "/api") return fail(404);
-    if (req.method === "GET")
-      return Response.json(snapshot(await loadBoard(env, call)), { headers });
+    if (req.method === "GET") {
+      const data = snapshot(await loadBoard(env, call));
+      // Warm an empty public cache on first owner login without another API call.
+      if (!bot)
+        ctx.waitUntil(
+          (async () => {
+            if (!(await env.SNAPSHOTS.get("current")))
+              await cacheSnapshot(env, data);
+          })().catch(() =>
+            console.warn("Snapshot deferred to scheduled refresh"),
+          ),
+        );
+      return Response.json(data, { headers });
+    }
     if (req.method !== "POST") return fail(405);
     if (!bot && req.headers.get("Origin") !== editor) return fail(403);
     if (

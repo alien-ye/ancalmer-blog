@@ -288,3 +288,32 @@ test("sync and editor errors expose only diagnostic categories", async (t) => {
   );
   await assert.rejects(refresh(f.env), /Plan sync failed: PERMISSION/);
 });
+
+test("Workers-compatible redirect mode never forwards the Linear key", async (t) => {
+  const f = fixture();
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    calls.push([url, opts.redirect]);
+    return Response.redirect("https://example.org/other", 307);
+  });
+  await assert.rejects(
+    linear({ ...f.env, LINEAR_READ_KEY: "read" }, "board", {}),
+    (e) => e.code === "REDIRECT",
+  );
+  assert.deepEqual(calls, [["https://api.linear.app/graphql", "manual"]]);
+});
+
+test("first owner read seeds a missing public cache using only the filtered board", async () => {
+  const f = fixture();
+  assert.equal((await f.run(req("/bot", bot))).status, 200);
+  assert.equal(f.cache.size, 0);
+  const response = await f.run(req("/api", owner));
+  await Promise.all(f.pending);
+  assert.deepEqual(JSON.parse(f.cache.get("current")), await response.json());
+  assert.ok(!f.cache.get("current").includes("private"));
+  assert.equal(f.calls.length, 2);
+  f.cache.set("current", "existing");
+  await f.run(req("/api", owner));
+  await Promise.all(f.pending);
+  assert.equal(f.cache.get("current"), "existing");
+});

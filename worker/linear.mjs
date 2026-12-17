@@ -57,11 +57,14 @@ export async function linear(env, operation, variables) {
     throw new LinearFailure("SETTINGS");
   const response = await fetch("https://api.linear.app/graphql", {
     method: "POST",
-    redirect: "error",
+    // This Workers compatibility date supports manual. Never forward a key to a redirect.
+    redirect: "manual",
     signal: AbortSignal.timeout(10000),
     headers: { "Content-Type": "application/json", Authorization: key },
     body: JSON.stringify({ query: queries[operation], variables }),
   });
+  if (response.status >= 300 && response.status < 400)
+    throw new LinearFailure("REDIRECT", response.status);
   const { data, errors } = (await response.json().catch(() => null)) ?? {};
   if (!response.ok || !data || errors?.length) {
     throw new LinearFailure(
@@ -122,7 +125,10 @@ export function snapshot(board) {
 }
 
 export async function publish(env, call = linear) {
-  const data = snapshot(await loadBoard(env, call));
+  return cacheSnapshot(env, snapshot(await loadBoard(env, call)));
+}
+
+export async function cacheSnapshot(env, data) {
   const json = JSON.stringify(data);
   // Keep one dated recovery point each day. Never publish archive keys via HTTP.
   const day = data.syncedAt.slice(0, 10);
