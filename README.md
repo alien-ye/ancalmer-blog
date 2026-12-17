@@ -8,6 +8,10 @@ Josh Ye 的个人博客，目标域名是 <https://ancalmer.com>。Astro 静态�
 
 完整 HTTP 请求、token 配置、Node.js / Python 发送示例与补报规则见 [bot 接入说明](docs/finance-bot.md)。本地可运行 `pnpm run finance:demo` 准备示例，再运行 `pnpm run dev` 查看。正式报送后自动隐藏示例。
 
+## 计划看板
+
+公开计划页位于 `/plan/`。编辑入口由 Cloudflare Access 保护，数据来自 Linear。上线前请先完成[计划看板接入和账号交接](docs/plan.md)。
+
 ## 本地使用
 
 ```sh

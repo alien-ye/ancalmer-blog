@@ -1,0 +1,332 @@
+(() => {
+  const root = document.getElementById("plan");
+  const edit =
+    root.hasAttribute("data-edit") &&
+    location.origin === "https://edit.ancalmer.com";
+  const url = edit ? "/api" : "https://plan-data.ancalmer.com/board.json";
+  const lanes = {
+    todo: "待办",
+    doing: "进行中",
+    done: "已完成",
+    backlog: "待排期",
+  };
+  const tabs = ["本轮计划", "待排期", "项目", "日志", "复盘", "历史"];
+  const prefixes = ["", "日志｜", "复盘｜"];
+  const node = (tag, text = "", cls = "") => {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    element.className = cls;
+    return element;
+  };
+  const button = (label, fn) => {
+    const b = node("button", label);
+    b.type = "button";
+    b.onclick = fn;
+    return b;
+  };
+  const time = (date, clock = false) =>
+    new Intl.DateTimeFormat("zh-CN", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      ...(clock ? { hour: "2-digit", minute: "2-digit" } : {}),
+    }).format(new Date(date));
+  const kind = (t) =>
+    prefixes.findIndex((p, i) => i > 0 && t.title.startsWith(p));
+  let board,
+    tab = 0,
+    busy = false,
+    drag;
+  const status = node("p", "", "notice");
+  status.setAttribute("role", "status");
+  const lane = (t) =>
+    t.state === "completed" ? "done" : t.state === "started" ? "doing" : "todo";
+  const groupName = (t) =>
+    t.cycle == null ? "未分配周期" : "Sprint " + t.cycle;
+
+  const errors = {
+    PERMISSION: "Linear 拒绝读取，请检查只读密钥和团队权限。",
+    LIMIT: "Linear 请求过于频繁，请稍后再试。",
+    TEAM: "团队与配置不匹配，请核对 Linear 团队。",
+    SETTINGS: "缺少 Linear 配置，请检查 Worker 密钥。",
+    QUERY: "Linear 未接受任务查询。",
+    VARIABLE: "Linear 查询参数与接口定义不符。",
+    FIELD: "Linear 查询字段与接口定义不符。",
+    COMPLEXITY: "Linear 查询过于复杂。",
+    PAGINATION: "任务列表没有完整返回。",
+  };
+  async function load(saved = false) {
+    let detail = "读取失败，请刷新页面后重试。";
+    try {
+      const res = await fetch(url, {
+        redirect: "error",
+        credentials: edit ? "same-origin" : "omit",
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        if (edit && [401, 403].includes(res.status))
+          detail = "登录已过期或邮箱未获授权，请刷新页面重新登录。";
+        else if (edit) {
+          const { code } = await res.json().catch(() => ({}));
+          detail = Object.hasOwn(errors, code)
+            ? errors[code]
+            : "暂时无法读取 Linear，请稍后再试。";
+        }
+        throw new Error();
+      }
+      board = await res.json();
+      if (!Array.isArray(board.items)) throw new Error();
+      draw();
+      status.textContent = saved ? "已写入 Linear，公开页面会稍后同步。" : "";
+    } catch {
+      root.replaceChildren(
+        node("h1", "计划"),
+        node(
+          "p",
+          saved
+            ? "已提交，暂时无法重新读取。请勿重复提交。"
+            : edit
+              ? detail
+              : "暂时读不到公开计划，请稍后再试。",
+        ),
+        button("重新读取", () => load()),
+      );
+    }
+  }
+  async function send(update) {
+    if (busy) return;
+    busy = true;
+    root.setAttribute("aria-busy", "true");
+    status.textContent = "保存中…";
+    try {
+      const res = await fetch("/api", {
+        method: "POST",
+        redirect: "error",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(update),
+      });
+      if (!res.ok) {
+        status.textContent =
+          res.status === 409
+            ? "任务已变化，请刷新再编辑。"
+            : res.status === 400
+              ? "检查标题、Cycle 和任务状态设置。"
+              : "提交失败，请刷新核对登录状态和任务。";
+        return;
+      }
+      await load(true);
+    } catch {
+      status.textContent = "未确认保存结果，请刷新核对后再操作。";
+    } finally {
+      busy = false;
+      root.removeAttribute("aria-busy");
+    }
+  }
+  const modify = (t, update) =>
+    send({ key: t.key, updatedAt: t.updatedAt, ...update });
+  function select(options, value, label) {
+    const s = node("select");
+    s.setAttribute("aria-label", label);
+    for (const [v, name] of Object.entries(options))
+      s.add(new Option(name, v, false, v === value));
+    return s;
+  }
+  function card(t, canMove) {
+    const box = node("article");
+    const k = kind(t);
+    box.append(
+      node(
+        "small",
+        [t.key, t.project, k > 0 ? time(t.createdAt) : null]
+          .filter(Boolean)
+          .join("  ·  "),
+      ),
+      node("h3", k > 0 ? t.title.slice(prefixes[k].length) : t.title),
+    );
+    if (edit) {
+      const tools = node("div", "", "tools");
+      if (canMove) {
+        const s = select(
+          board.cycle ? lanes : { backlog: lanes.backlog },
+          t.cycle == null || t.upcoming ? "backlog" : lane(t),
+          "调整 " + t.key,
+        );
+        s.onchange = () => {
+          const next = s.value;
+          s.value = t.cycle == null || t.upcoming ? "backlog" : lane(t);
+          modify(t, { lane: next });
+        };
+        tools.append(s);
+        box.draggable = true;
+        box.ondragstart = (e) => {
+          drag = t;
+          e.dataTransfer.setData("text/plain", t.key);
+        };
+        box.ondragend = () => {
+          drag = null;
+        };
+      }
+      tools.append(
+        button("改写", () => {
+          const title = prompt("公开内容（最多 200 字，含前缀）", t.title);
+          if (title?.trim() && title !== t.title) modify(t, { title });
+        }),
+        button("撤下", () => {
+          if (confirm("在 Linear 中取消 " + t.key + " 并从公开计划撤下？"))
+            modify(t, { lane: "cancel" });
+        }),
+      );
+      box.append(tools);
+    }
+    return box;
+  }
+  function compose() {
+    const form = node("form"),
+      input = node("input");
+    const k = tab === 3 ? 1 : tab === 4 ? 2 : 0;
+    input.placeholder = k ? "写一条公开" + tabs[tab] : "添加一项公开任务";
+    input.setAttribute("aria-label", input.placeholder);
+    input.required = true;
+    input.maxLength = 200 - prefixes[k].length;
+    const submit = node("button", "发布", "primary");
+    submit.type = "submit";
+    form.append(input, submit);
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      if (input.value.trim())
+        send({
+          title: prefixes[k] + input.value.trim(),
+          lane: k ? "done" : tab === 1 ? "backlog" : "todo",
+        });
+    };
+    return form;
+  }
+  function draw() {
+    const c = board.cycle;
+    const tasks = board.items.filter((t) => kind(t) < 0);
+    const active = c ? tasks.filter((t) => t.cycle === c.number) : [];
+    const done = active.filter((t) => lane(t) === "done").length;
+    const top = node("div", "", "top"),
+      intro = node("div");
+    intro.append(
+      node(
+        "small",
+        c
+          ? "SPRINT  " +
+              String(c.number).padStart(2, "0") +
+              "    /    " +
+              time(c.startsAt) +
+              " – " +
+              time(Date.parse(c.endsAt) - 1)
+          : "ANCALMER   /   PLANS",
+      ),
+      node("h1", edit ? "编辑计划" : "近期计划"),
+    );
+    const right = node("div", "", "summary");
+    if (!edit) {
+      const link = node("a", "编辑 ↗");
+      link.href = "https://edit.ancalmer.com/";
+      right.append(link);
+    }
+    right.append(node("small", "同步于 " + time(board.syncedAt, true)));
+    top.append(intro, right);
+    const nav = node("nav");
+    nav.setAttribute("aria-label", "计划分类");
+    tabs.forEach((label, i) => {
+      const b = button(label, () => {
+        if (!busy) {
+          tab = i;
+          draw();
+        }
+      });
+      b.setAttribute("aria-pressed", String(tab === i));
+      nav.append(b);
+    });
+    root.replaceChildren(top, nav, status);
+    if (edit && (tab === 1 || (c && [0, 3, 4].includes(tab))))
+      root.append(compose());
+    if (tab === 0) {
+      if (!c) {
+        root.append(
+          node(
+            "p",
+            edit
+              ? "暂无进行中的 Sprint。请在 Linear 团队设置中启用 Cycles，也可以先记入待排期。"
+              : "暂无进行中的 Sprint，可以浏览待排期与历史记录。",
+          ),
+        );
+        return;
+      }
+      const row = node("div", "", "progress"),
+        meter = node("progress");
+      meter.max = active.length || 1;
+      meter.value = done;
+      meter.setAttribute("aria-label", "任务完成进度");
+      row.append(
+        node("span", "已完成 " + done + " / " + active.length + " 项"),
+        meter,
+      );
+      const grid = node("div", "", "lanes");
+      for (const id of ["todo", "doing", "done"]) {
+        const list = active.filter((t) => lane(t) === id),
+          col = node("section", "", id);
+        col.append(node("h2", lanes[id] + " · " + list.length));
+        if (!list.length) col.append(node("p", "暂无任务", "empty"));
+        for (const t of list) col.append(card(t, true));
+        if (edit) {
+          col.ondragover = (e) => {
+            if (drag) e.preventDefault();
+          };
+          col.ondrop = (e) => {
+            e.preventDefault();
+            if (drag && lane(drag) !== id) modify(drag, { lane: id });
+            drag = null;
+          };
+        }
+        grid.append(col);
+      }
+      root.append(row, grid);
+      return;
+    }
+    const items =
+      tab === 1
+        ? tasks.filter(
+            (t) => (t.cycle == null || t.upcoming) && lane(t) !== "done",
+          )
+        : tab === 2
+          ? tasks
+          : tab === 5
+            ? tasks.filter((t) =>
+                t.cycle != null
+                  ? !t.upcoming && t.cycle !== c?.number
+                  : lane(t) === "done",
+              )
+            : board.items.filter((t) => kind(t) === tab - 2);
+    const grouped = new Map();
+    for (const t of items) {
+      const label =
+        tab === 2
+          ? t.project || "未归入项目"
+          : tab === 1
+            ? t.upcoming
+              ? groupName(t)
+              : "待排期"
+            : groupName(t);
+      if (!grouped.has(label)) grouped.set(label, []);
+      grouped.get(label).push(t);
+    }
+    if (!items.length)
+      root.append(node("p", "暂无" + tabs[tab] + "记录。", "empty"));
+    for (const [label, list] of grouped) {
+      root.append(node("h2", label + " · " + list.length));
+      for (const t of list) {
+        const el = card(t, tab === 1);
+        if (tab === 2 || tab === 5)
+          el.append(node("small", groupName(t) + " · " + lanes[lane(t)]));
+        root.append(el);
+      }
+    }
+  }
+  load();
+})();
