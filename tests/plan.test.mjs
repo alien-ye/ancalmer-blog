@@ -54,7 +54,9 @@ function fixture() {
   };
   const call = async (_, op, vars) => {
     calls.push({ op, vars });
-    return op === "board" ? { team } : { result: { success: true, issue } };
+    return op === "board"
+      ? { team, viewer: { id: "private-owner" } }
+      : { result: { success: true, issue } };
   };
   const run = (req) =>
     handle(
@@ -316,4 +318,78 @@ test("first owner read seeds a missing public cache using only the filtered boar
   await f.run(req("/api", owner));
   await Promise.all(f.pending);
   assert.equal(f.cache.get("current"), "existing");
+});
+
+test("schedule existing tasks in the active cycle using only the key owner's account", async () => {
+  const f = fixture();
+  const response = await f.run(
+    req("/bot", bot, {
+      ...update,
+      lane: "todo",
+      assignToMe: true,
+      dueDate: "2026-12-17",
+    }),
+  );
+  assert.equal(response.status, 200);
+  await Promise.all(f.pending);
+  assert.deepEqual(f.calls[1], {
+    op: "update",
+    vars: {
+      id: issue.id,
+      input: {
+        dueDate: "2026-12-17",
+        assigneeId: "private-owner",
+        stateId: "unstarted",
+        cycleId: "cycle",
+      },
+    },
+  });
+  f.team.issues.nodes = [
+    { ...issue, dueDate: "2026-12-17", assignee: { id: "private-owner" } },
+  ];
+  const result = await (await f.run(req("/bot", bot))).json();
+  assert.equal(result.items[0].assignment, "self");
+  assert.equal(result.items[0].dueDate, "2026-12-17");
+  await publish(f.env, f.call);
+  const output = f.cache.get("current");
+  assert.doesNotMatch(output, /private-owner|assignment|assignee/);
+  assert.equal(JSON.parse(output).items[0].dueDate, "2026-12-17");
+});
+
+test("reject invalid dates and arbitrary assignees, protect tasks owned by others", async () => {
+  const f = fixture();
+  for (const changes of [
+    { dueDate: "2026-02-29" },
+    { dueDate: "tomorrow" },
+    { dueDate: null },
+    { dueDate: "2026-01-01T00:00:00Z" },
+    { assignToMe: "yes" },
+    { assigneeId: "other" },
+  ]) {
+    await assert.rejects(
+      change(f.env, { ...update, ...changes }, true, f.call),
+      Invalid,
+    );
+  }
+  f.team.issues.nodes = [{ ...issue, assignee: { id: "someone-else" } }];
+  await assert.rejects(
+    change(f.env, { ...update, assignToMe: true }, true, f.call),
+    Conflict,
+  );
+  assert.ok(f.calls.every((c) => c.op === "board"));
+});
+
+test("date-only updates leave status and cycle unchanged", async () => {
+  const f = fixture();
+  await change(
+    f.env,
+    {
+      key: issue.identifier,
+      updatedAt: issue.updatedAt,
+      dueDate: "2028-02-29",
+    },
+    true,
+    f.call,
+  );
+  assert.deepEqual(f.calls[1].vars.input, { dueDate: "2028-02-29" });
 });

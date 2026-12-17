@@ -4,7 +4,7 @@
 
 ## 首次配置
 
-1. 在 [Linear](https://linear.app/) 的目标团队打开 Settings → Cycles，建议以一周为一期，时区选 UTC+8。创建**团队任务标签** `ancalmer-public`。已有任务只有加上这个标签才会进入看板。任务编号、标题、关联项目名、状态、周期、创建及更新时间会公开。请先检查这些字段。评论、描述、附件、成员信息不进入快照。
+1. 在 [Linear](https://linear.app/) 的目标团队打开 Settings → Cycles，建议以一周为一期，时区选 UTC+8。创建**团队任务标签** `ancalmer-public`。已有任务只有加上这个标签才会进入看板。任务编号、标题、关联项目名、状态、周期、截止日期、创建及更新时间会公开。请先检查这些字段。评论、描述、附件、成员信息不进入快照。
 2. 打开 Linear → Settings → Account → Security & Access，创建两把只限该团队的个人 API Key。一把选 Read，一把选 Create and update issues。保存在自己的密码管理器中，不要发给聊天或写入项目。[Linear 权限说明](https://linear.app/docs/api-and-webhooks)
 3. 在 [Cloudflare Zero Trust](https://one.dash.cloudflare.com/) 启用邮箱验证码或已有身份提供商。进入 Access → Applications，添加 Self-hosted 应用，域名用 `edit.ancalmer.com`，覆盖整个主机。添加 Allow 策略，仅包含你的精确登录邮箱。不要使用 Everyone、Bypass 或整个邮箱域名。记录团队地址和应用 AUD。公开数据域名不加登录限制。[Access 应用说明](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
 4. 如需 bot，创建单独的 Access Service Token，给同一应用增加 Service Auth 策略，仅匹配这个令牌。Client Secret 只存入 bot 的秘密配置。Worker 只需要 Client ID。没有 bot 可以跳过。[服务令牌](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
@@ -41,6 +41,8 @@ pnpm run plan:setup
 ```json
 { "key": "ANC-12", "updatedAt": "2026-12-15T14:00:00.000Z", "lane": "doing" }
 ```
+
+给公开任务排期时可附加 `dueDate`（YYYY-MM-DD）和 `assignToMe: true`。后者只允许指派给 Linear 个人只读密钥对应的用户，已有其他负责人的任务会返回 409。省略日期或指派字段会保留原值。更新仍需带回 key、updatedAt。截止日期对外公开，负责人姓名、邮箱和内部 ID 不进入快照。仅认证后的 bot 收到相对状态 `assignment`（self、unassigned 或 other）。
 
 成功返回 200 和任务 key。409 表示内容已变化或目标不在公开范围，重新读取后再判断。校验后到写入前仍存在并发窗口。超时先查询，避免重复建任务。
 

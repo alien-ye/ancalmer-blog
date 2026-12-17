@@ -119,7 +119,7 @@ export async function handle(req, env, ctx, { verifyKey, call } = {}) {
     }
     if (!bot && pathname !== "/api") return fail(404);
     if (req.method === "GET") {
-      const data = snapshot(await loadBoard(env, call));
+      const data = snapshot(await loadBoard(env, call), { bot });
       // Warm an empty public cache on first owner login without another API call.
       if (!bot)
         ctx.waitUntil(
