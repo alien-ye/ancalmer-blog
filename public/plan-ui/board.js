@@ -45,14 +45,36 @@
   const groupName = (t) =>
     t.cycle == null ? "未分配周期" : "Sprint " + t.cycle;
 
+  const errors = {
+    PERMISSION: "Linear 拒绝读取，请检查只读密钥和团队权限。",
+    LIMIT: "Linear 请求过于频繁，请稍后再试。",
+    TEAM: "团队与配置不匹配，请核对 Linear 团队。",
+    SETTINGS: "缺少 Linear 配置，请检查 Worker 密钥。",
+    QUERY: "Linear 未接受任务查询。",
+    VARIABLE: "Linear 查询参数与接口定义不符。",
+    FIELD: "Linear 查询字段与接口定义不符。",
+    COMPLEXITY: "Linear 查询过于复杂。",
+    PAGINATION: "任务列表没有完整返回。",
+  };
   async function load(saved = false) {
+    let detail = "读取失败，请刷新页面后重试。";
     try {
       const res = await fetch(url, {
         redirect: "error",
         credentials: edit ? "same-origin" : "omit",
         cache: "no-store",
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        if (edit && [401, 403].includes(res.status))
+          detail = "登录已过期或邮箱未获授权，请刷新页面重新登录。";
+        else if (edit) {
+          const { code } = await res.json().catch(() => ({}));
+          detail = Object.hasOwn(errors, code)
+            ? errors[code]
+            : "暂时无法读取 Linear，请稍后再试。";
+        }
+        throw new Error();
+      }
       board = await res.json();
       if (!Array.isArray(board.items)) throw new Error();
       draw();
@@ -65,7 +87,7 @@
           saved
             ? "已提交，暂时无法重新读取。请勿重复提交。"
             : edit
-              ? "暂时无法读取 Linear，请刷新登录或检查配置。"
+              ? detail
               : "暂时读不到公开计划，请稍后再试。",
         ),
         button("重新读取", () => load()),

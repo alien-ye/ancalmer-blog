@@ -4,6 +4,7 @@ import {
   snapshot,
   change,
   publish,
+  LinearFailure,
   Invalid,
   Conflict,
 } from "./linear.mjs";
@@ -61,6 +62,27 @@ const page = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <body class="plan-editor"><main><a href="https://ancalmer.com/plan/">← 返回公开看板</a>
 <section id="plan" data-edit><h1>编辑计划</h1><p>正在读取 Linear…</p></section></main></body></html>`;
 
+function diagnostic(error) {
+  return error instanceof LinearFailure
+    ? { code: error.code, status: error.status, line: error.line }
+    : { code: "INTERNAL" };
+}
+
+export async function refresh(env, call) {
+  try {
+    await publish(env, call);
+  } catch (error) {
+    const info = diagnostic(error);
+    // Operator-only, short-lived, never exposed by /board.json.
+    await env.SNAPSHOTS.put(
+      "last-failure",
+      JSON.stringify({ ...info, at: new Date().toISOString() }),
+      { expirationTtl: 1800 },
+    );
+    throw new Error("Plan sync failed: " + info.code);
+  }
+}
+
 export async function handle(req, env, ctx, { verifyKey, call } = {}) {
   const { origin, pathname } = new URL(req.url);
   try {
@@ -115,17 +137,19 @@ export async function handle(req, env, ctx, { verifyKey, call } = {}) {
     const key = await change(env, body, bot, call);
     // A publication failure must not encourage a duplicate Linear mutation.
     ctx.waitUntil(
-      publish(env, call).catch(() =>
+      refresh(env, call).catch(() =>
         console.warn("Snapshot deferred to scheduled refresh"),
       ),
     );
     return Response.json({ key }, { headers });
   } catch (e) {
+    if (e instanceof LinearFailure)
+      return Response.json(diagnostic(e), { status: 502, headers });
     return fail(e instanceof Invalid ? 400 : e instanceof Conflict ? 409 : 502);
   }
 }
 
 export default {
   fetch: (req, env, ctx) => handle(req, env, ctx),
-  scheduled: (_event, env, ctx) => ctx.waitUntil(publish(env)),
+  scheduled: (_event, env, ctx) => ctx.waitUntil(refresh(env)),
 };

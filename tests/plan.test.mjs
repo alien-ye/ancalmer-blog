@@ -250,3 +250,41 @@ test("Linear read and write keys remain separate and partial GraphQL errors fail
   }
   assert.deepEqual(keys, ["read", "write", "write"]);
 });
+
+test("sync and editor errors expose only diagnostic categories", async (t) => {
+  const { refresh } = await import("../worker/index.mjs");
+  const f = fixture();
+  f.env.LINEAR_READ_KEY = "private";
+  const data = {
+    errors: [{ message: "Variable private", locations: [{ line: 5 }] }],
+  };
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json(data, { status: 400 }),
+  );
+  f.cache.set("current", "previous");
+  await assert.rejects(refresh(f.env), /Plan sync failed: VARIABLE/);
+  const info = JSON.parse(f.cache.get("last-failure"));
+  assert.equal(info.code, "VARIABLE");
+  assert.equal(info.line, 5);
+  assert.equal(f.cache.get("current"), "previous");
+  assert.ok(!JSON.stringify(info).includes("private"));
+  assert.equal((await f.run(req(pub + "/last-failure"))).status, 404);
+  const result = await handle(
+    req("/api", owner),
+    f.env,
+    {},
+    { verifyKey: publicKey },
+  );
+  assert.equal(result.status, 502);
+  assert.deepEqual(await result.json(), {
+    code: "VARIABLE",
+    line: 5,
+    status: 400,
+  });
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response("private", { status: 403 }),
+  );
+  await assert.rejects(refresh(f.env), /Plan sync failed: PERMISSION/);
+});

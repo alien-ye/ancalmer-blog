@@ -24,11 +24,37 @@ export const queries = {
 export class Invalid extends Error {}
 export class Conflict extends Error {}
 
+// Never forward upstream text, variables, or credentials to clients or logs.
+export class LinearFailure extends Error {
+  constructor(code, status = 0, line = 0) {
+    super("Incomplete Linear response");
+    this.code = code;
+    this.status = status;
+    this.line = Number.isInteger(line) ? line : 0;
+  }
+}
+
+function failureCode(status, errors) {
+  const message = errors?.[0]?.message || "";
+  if (status === 429 || /rate limit/i.test(message)) return "LIMIT";
+  if (
+    status === 401 ||
+    status === 403 ||
+    /authentication|unauthorized|permission|scope/i.test(message)
+  )
+    return "PERMISSION";
+  if (/complexity|too complex/i.test(message)) return "COMPLEXITY";
+  if (/variable|expected type|unknown type/i.test(message)) return "VARIABLE";
+  if (/cannot query field|unknown argument/i.test(message)) return "FIELD";
+  if (status === 400 || errors?.length) return "QUERY";
+  return "UPSTREAM";
+}
+
 export async function linear(env, operation, variables) {
   const key =
     operation === "board" ? env.LINEAR_READ_KEY : env.LINEAR_WRITE_KEY;
   if (!key || !env.LINEAR_TEAM_ID || !env.PUBLIC_LABEL_ID)
-    throw new Error("Missing Linear settings");
+    throw new LinearFailure("SETTINGS");
   const response = await fetch("https://api.linear.app/graphql", {
     method: "POST",
     redirect: "error",
@@ -36,9 +62,14 @@ export async function linear(env, operation, variables) {
     headers: { "Content-Type": "application/json", Authorization: key },
     body: JSON.stringify({ query: queries[operation], variables }),
   });
-  if (!response.ok) throw new Error("Linear unavailable");
-  const { data, errors } = await response.json();
-  if (!data || errors?.length) throw new Error("Incomplete Linear response");
+  const { data, errors } = (await response.json().catch(() => null)) ?? {};
+  if (!response.ok || !data || errors?.length) {
+    throw new LinearFailure(
+      failureCode(response.status, errors),
+      response.status,
+      errors?.[0]?.locations?.[0]?.line,
+    );
+  }
   return data;
 }
 
@@ -53,7 +84,7 @@ export async function loadBoard(env, call = linear) {
       after,
     }));
     if (!team || !team.id || team.id !== env.LINEAR_TEAM_ID)
-      throw new Error("Unexpected team");
+      throw new LinearFailure("TEAM");
     const { nodes, pageInfo } = team.issues;
     issues.push(...nodes);
     if (!pageInfo.hasNextPage) break;
@@ -62,7 +93,7 @@ export async function loadBoard(env, call = linear) {
       pageInfo.endCursor === after ||
       issues.length >= 1000
     )
-      throw new Error("Incomplete board");
+      throw new LinearFailure("PAGINATION");
     after = pageInfo.endCursor;
   } while (after);
   return { issues, cycle: team.activeCycle, states: team.states.nodes };
