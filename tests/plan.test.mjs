@@ -1,0 +1,252 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { generateKeyPair, SignJWT } from "jose";
+import { handle } from "../worker/index.mjs";
+import {
+  loadBoard,
+  change,
+  Conflict,
+  Invalid,
+  publish,
+  snapshot,
+  linear,
+} from "../worker/linear.mjs";
+
+const issue = {
+  id: "private-id",
+  identifier: "A-1",
+  title: "写一篇笔记",
+  state: { type: "started" },
+  project: { name: "博客", url: "private" },
+  cycle: { id: "cycle", number: 1 },
+  createdAt: "2026-12-14T11:00:00Z",
+  updatedAt: "2026-12-15T11:00:00Z",
+  description: "private",
+};
+function fixture() {
+  const cache = new Map(),
+    calls = [],
+    pending = [];
+  const team = {
+    id: "team",
+    activeCycle: {
+      id: "cycle",
+      number: 1,
+      startsAt: "2026-12-14T00:00:00Z",
+      endsAt: "2026-12-21T00:00:00Z",
+    },
+    states: {
+      nodes: ["backlog", "unstarted", "started", "completed", "canceled"].map(
+        (type) => ({ id: type, type, position: 1 }),
+      ),
+    },
+    issues: { nodes: [issue], pageInfo: { hasNextPage: false } },
+  };
+  const env = {
+    ACCESS_ISSUER: "https://example.cloudflareaccess.com",
+    ACCESS_AUD: "editor",
+    OWNER_EMAIL: "owner@example.org",
+    BOT_CLIENT_ID: "test-client",
+    LINEAR_TEAM_ID: "team",
+    PUBLIC_LABEL_ID: "published",
+    SNAPSHOTS: { get: (k) => cache.get(k), put: (k, v) => cache.set(k, v) },
+  };
+  const call = async (_, op, vars) => {
+    calls.push({ op, vars });
+    return op === "board" ? { team } : { result: { success: true, issue } };
+  };
+  const run = (req) =>
+    handle(
+      req,
+      env,
+      { waitUntil: (p) => pending.push(p) },
+      { verifyKey: publicKey, call },
+    );
+  return { env, team, cache, calls, call, run, pending };
+}
+const { privateKey, publicKey } = await generateKeyPair("RS256");
+const sign = (claims = {}, aud = "editor", exp = "5m") =>
+  new SignJWT(claims)
+    .setProtectedHeader({ alg: "RS256" })
+    .setIssuedAt()
+    .setExpirationTime(exp)
+    .setIssuer("https://example.cloudflareaccess.com")
+    .setAudience(aud)
+    .sign(privateKey);
+const owner = await sign({ email: "owner@example.org" }),
+  bot = await sign({ common_name: "test-client" });
+const host = "https://edit.ancalmer.com";
+const pub = "https://plan-data.ancalmer.com";
+function req(path, jwt, body, origin = host) {
+  const headers = new Headers({ Origin: origin });
+  if (jwt) headers.set("Cf-Access-Jwt-Assertion", jwt);
+  const text = body && JSON.stringify(body);
+  if (text) {
+    headers.set("Content-Type", "application/json");
+    headers.set("Content-Length", String(Buffer.byteLength(text)));
+  }
+  return new Request(new URL(path, host), {
+    method: text ? "POST" : "GET",
+    headers,
+    body: text,
+  });
+}
+const update = { key: "A-1", updatedAt: issue.updatedAt, lane: "done" };
+
+test("public plan route and navigation are published without embedded task credentials", async () => {
+  const html = await readFile("dist/plan/index.html", "utf8");
+  assert.match(html, /href="\/plan\/" aria-current="page"/);
+  assert.match(html, /\/plan-ui\/board.js/);
+  assert.match(
+    await readFile("dist/sitemap.xml", "utf8"),
+    /ancalmer.com\/plan\//,
+  );
+  assert.doesNotMatch(html, /LINEAR_|OWNER_EMAIL|data-edit/);
+});
+test("public endpoint only serves current snapshot and never writes", async () => {
+  const f = fixture();
+  assert.equal((await f.run(req(pub + "/board.json"))).status, 503);
+  await publish(f.env, f.call);
+  assert.equal(f.cache.size, 2);
+  const response = await f.run(req(pub + "/board.json"));
+  assert.equal(
+    response.headers.get("Access-Control-Allow-Origin"),
+    "https://ancalmer.com",
+  );
+  const data = await response.json();
+  assert.equal(data.items[0].key, "A-1");
+  assert.ok(!JSON.stringify(data).includes("private"));
+  assert.equal(
+    (await f.run(req(pub + "/board.json", owner, update))).status,
+    405,
+  );
+  assert.equal((await f.run(req(pub + "/backup:2026-12-14"))).status, 404);
+  assert.equal(
+    (await f.run(req("https://unknown.example.org/api", owner, update))).status,
+    404,
+  );
+  assert.equal(f.calls.length, 1);
+});
+test("login requires a valid signed token with the expected audience, expiry and owner", async () => {
+  const f = fixture();
+  for (const bad of [
+    undefined,
+    "unsigned",
+    await sign({ email: "someone@example.org" }),
+    await sign({ email: f.env.OWNER_EMAIL }, "other"),
+    await sign({ email: f.env.OWNER_EMAIL }, "editor", "-5m"),
+    bot,
+  ]) {
+    assert.equal((await f.run(req("/api", bad, update))).status, 403);
+  }
+  assert.equal(f.calls.length, 0);
+  assert.equal((await f.run(req("/", owner))).status, 200);
+  assert.equal((await f.run(req("/api", owner, update, pub))).status, 403);
+  assert.equal((await f.run(req("/api", owner, update))).status, 200);
+  await Promise.all(f.pending);
+  assert.deepEqual(f.calls[1], {
+    op: "update",
+    vars: { id: issue.id, input: { stateId: "completed", cycleId: "cycle" } },
+  });
+  assert.ok(f.cache.get("current"));
+});
+test("bot is isolated from browser, cannot cancel or select arbitrary issues", async () => {
+  const f = fixture();
+  assert.equal((await f.run(req("/bot", owner))).status, 403);
+  assert.equal(
+    (await f.run(req("/bot", bot, { ...update, lane: "cancel" }))).status,
+    400,
+  );
+  assert.equal(
+    (await f.run(req("/bot", bot, { ...update, key: "OTHER-9" }))).status,
+    409,
+  );
+  assert.equal(
+    (await f.run(req("/bot", bot, { title: "学习", lane: "backlog" }))).status,
+    200,
+  );
+  await Promise.all(f.pending);
+  assert.deepEqual(
+    f.calls.filter((c) => c.op !== "board"),
+    [
+      {
+        op: "create",
+        vars: {
+          input: {
+            teamId: "team",
+            labelIds: ["published"],
+            title: "学习",
+            stateId: "backlog",
+            cycleId: null,
+          },
+        },
+      },
+    ],
+  );
+  delete f.env.BOT_CLIENT_ID;
+  assert.equal((await f.run(req("/bot", bot))).status, 403);
+});
+test("validate input and reject stale versions or missing cycle before mutation", async () => {
+  const f = fixture();
+  for (const body of [
+    { ...update, teamId: "other" },
+    { title: " ", lane: "todo" },
+    { ...update, lane: "__proto__" },
+    { title: "x".repeat(201), lane: "doing" },
+    { lane: "done" },
+  ]) {
+    await assert.rejects(change(f.env, body, false, f.call), Invalid);
+  }
+  await assert.rejects(
+    change(f.env, { ...update, updatedAt: "old" }, false, f.call),
+    Conflict,
+  );
+  f.team.activeCycle = null;
+  await assert.rejects(change(f.env, update, false, f.call), Invalid);
+  assert.ok(f.calls.every((c) => c.op === "board"));
+});
+test("handle paginated data, filter canceled entries and preserve last good KV on failed refresh", async () => {
+  const f = fixture();
+  const data = await loadBoard(f.env, async (_, op, vars) => {
+    assert.equal(op, "board");
+    assert.equal(vars.label, "published");
+    return vars.after
+      ? { team: f.team }
+      : {
+          team: {
+            ...f.team,
+            issues: {
+              nodes: [{ ...issue, state: { type: "canceled" } }],
+              pageInfo: { endCursor: "more", hasNextPage: true },
+            },
+          },
+        };
+  });
+  assert.equal(data.issues.length, 2);
+  assert.equal(snapshot(data).items.length, 1);
+  f.cache.set("current", "preserved");
+  f.team.issues.pageInfo = { hasNextPage: true };
+  await assert.rejects(publish(f.env, f.call));
+  assert.equal(f.cache.get("current"), "preserved");
+});
+test("Linear read and write keys remain separate and partial GraphQL errors fail closed", async (t) => {
+  const f = fixture();
+  const keys = [];
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    assert.equal(url, "https://api.linear.app/graphql");
+    keys.push(opts.headers.Authorization);
+    return Response.json({ data: {}, errors: [{ message: "private" }] });
+  });
+  for (const op of ["board", "create", "update"]) {
+    await assert.rejects(
+      linear(
+        { ...f.env, LINEAR_READ_KEY: "read", LINEAR_WRITE_KEY: "write" },
+        op,
+        {},
+      ),
+      /Incomplete Linear/,
+    );
+  }
+  assert.deepEqual(keys, ["read", "write", "write"]);
+});

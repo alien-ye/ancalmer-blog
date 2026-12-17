@@ -62,6 +62,12 @@ const path = Astro.url.pathname;
           >
             理财
           </a>
+          <a
+            href="/plan/"
+            aria-current={path === "/plan/" ? "page" : undefined}
+          >
+            计划
+          </a>
         </nav>
       </header>
       <main id="main">

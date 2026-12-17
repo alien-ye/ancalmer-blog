@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ancalmer-plan",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "edit.ancalmer.com", "custom_domain": true },
+    { "pattern": "plan-data.ancalmer.com", "custom_domain": true },
+  ],
+  "assets": {
+    "directory": "./public/plan-ui",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+  },
+  "kv_namespaces": [{ "binding": "SNAPSHOTS" }],
+  "triggers": { "crons": ["*/10 * * * *"] },
+}

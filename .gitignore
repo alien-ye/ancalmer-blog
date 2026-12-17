@@ -12,3 +12,6 @@ __pycache__/
 playwright-report/
 test-results/
 /public/finance-data.json*
+
+.dev.vars*
+.wrangler/
