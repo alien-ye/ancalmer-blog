@@ -205,3 +205,24 @@
     min-height: 44px;
   }
 }
+#plan .due-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 24px;
+}
+#plan .due-filter button {
+  font-variant-numeric: tabular-nums;
+}
+#plan .due-filter button[aria-pressed="true"] {
+  color: var(--paper);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+#plan .deadline {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+}

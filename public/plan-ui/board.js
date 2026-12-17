@@ -36,6 +36,7 @@
     prefixes.findIndex((p, i) => i > 0 && t.title.startsWith(p));
   let board,
     tab = 0,
+    dateFilter = "",
     busy = false,
     drag;
   const status = node("p", "", "notice");
@@ -132,6 +133,15 @@
       s.add(new Option(name, v, false, v === value));
     return s;
   }
+  const today = () =>
+    new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Singapore" }).format(
+      new Date(),
+    );
+  function dayLabel(date) {
+    return (
+      (date === today() ? "今天 · " : "") + date.slice(5).replace("-", "/")
+    );
+  }
   function card(t, canMove) {
     const box = node("article");
     const k = kind(t);
@@ -144,6 +154,15 @@
       ),
       node("h3", k > 0 ? t.title.slice(prefixes[k].length) : t.title),
     );
+    if (t.dueDate) {
+      const due = node(
+        "time",
+        (t.dueDate === today() ? "今天 · " : "") + t.dueDate + " 截止",
+        "deadline",
+      );
+      due.dateTime = t.dueDate;
+      box.append(due);
+    }
     if (edit) {
       const tools = node("div", "", "tools");
       if (canMove) {
@@ -194,18 +213,29 @@
     form.append(input, submit);
     form.onsubmit = (e) => {
       e.preventDefault();
-      if (input.value.trim())
+      if (input.value.trim()) {
+        dateFilter = "";
         send({
           title: prefixes[k] + input.value.trim(),
           lane: k ? "done" : tab === 1 ? "backlog" : "todo",
         });
+      }
     };
     return form;
   }
   function draw() {
     const c = board.cycle;
     const tasks = board.items.filter((t) => kind(t) < 0);
-    const active = c ? tasks.filter((t) => t.cycle === c.number) : [];
+    const current = c ? tasks.filter((t) => t.cycle === c.number) : [];
+    const dates = [
+      ...new Set(current.map((t) => t.dueDate).filter(Boolean)),
+    ].sort();
+    if (!dates.includes(dateFilter)) dateFilter = "";
+    const active = dateFilter
+      ? current.filter((t) => t.dueDate === dateFilter)
+      : current.sort((a, b) =>
+          (a.dueDate ?? "9999-99-99").localeCompare(b.dueDate ?? "9999-99-99"),
+        );
     const done = active.filter((t) => lane(t) === "done").length;
     const top = node("div", "", "top"),
       intro = node("div");
@@ -257,6 +287,24 @@
           ),
         );
         return;
+      }
+      if (dates.length) {
+        const choices = node("div", "", "due-filter");
+        choices.setAttribute("role", "group");
+        choices.setAttribute("aria-label", "按截止日期筛选");
+        for (const date of ["", ...dates]) {
+          const b = button(date ? dayLabel(date) : "全部日期", () => {
+            dateFilter = date;
+            draw();
+            root
+              .querySelector('.due-filter [aria-pressed="true"]')
+              .focus({ preventScroll: true });
+          });
+          b.setAttribute("aria-pressed", String(date === dateFilter));
+          if (date) b.setAttribute("aria-label", date + " 截止");
+          choices.append(b);
+        }
+        root.append(choices);
       }
       const row = node("div", "", "progress"),
         meter = node("progress");

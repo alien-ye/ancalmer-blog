@@ -1,6 +1,7 @@
 // The only Linear queries this service can perform. Never accept arbitrary GraphQL.
 export const queries = {
   board: `query Board($team:String!, $label:ID!, $after:String) {
+    viewer { id }
     team(id:$team) {
       id
       activeCycle { id number startsAt endsAt }
@@ -8,7 +9,7 @@ export const queries = {
       issues(first:50,after:$after,filter:{labels:{some:{id:{eq:$label}}}}) {
         pageInfo { endCursor hasNextPage }
         nodes {
-          id identifier title createdAt updatedAt state { type }
+          id identifier title createdAt updatedAt dueDate assignee { id } state { type }
           cycle { id number isFuture } project { name }
         }
       }
@@ -78,10 +79,11 @@ export async function linear(env, operation, variables) {
 
 export async function loadBoard(env, call = linear) {
   let after = null,
-    team;
+    team,
+    viewer;
   const issues = [];
   do {
-    ({ team } = await call(env, "board", {
+    ({ team, viewer } = await call(env, "board", {
       team: env.LINEAR_TEAM_ID,
       label: env.PUBLIC_LABEL_ID,
       after,
@@ -99,10 +101,15 @@ export async function loadBoard(env, call = linear) {
       throw new LinearFailure("PAGINATION");
     after = pageInfo.endCursor;
   } while (after);
-  return { issues, cycle: team.activeCycle, states: team.states.nodes };
+  return {
+    issues,
+    cycle: team.activeCycle,
+    states: team.states.nodes,
+    owner: viewer?.id,
+  };
 }
 
-export function snapshot(board) {
+export function snapshot(board, { bot = false } = {}) {
   const c = board.cycle;
   return {
     syncedAt: new Date().toISOString(),
@@ -116,6 +123,16 @@ export function snapshot(board) {
         title: i.title,
         createdAt: i.createdAt,
         updatedAt: i.updatedAt,
+        dueDate: i.dueDate ?? null,
+        ...(bot
+          ? {
+              assignment: !i.assignee
+                ? "unassigned"
+                : i.assignee.id === board.owner
+                  ? "self"
+                  : "other",
+            }
+          : {}),
         state: i.state.type,
         project: i.project?.name ?? null,
         cycle: i.cycle?.number ?? null,
@@ -151,10 +168,33 @@ export async function change(env, body, bot, call = linear) {
     typeof body !== "object" ||
     Array.isArray(body) ||
     Object.keys(body).some(
-      (k) => !["key", "title", "lane", "updatedAt"].includes(k),
+      (k) =>
+        ![
+          "key",
+          "title",
+          "lane",
+          "updatedAt",
+          "dueDate",
+          "assignToMe",
+        ].includes(k),
     )
   )
     throw new Invalid();
+  if (body.assignToMe !== undefined && body.assignToMe !== true)
+    throw new Invalid();
+  if (body.dueDate !== undefined) {
+    if (
+      typeof body.dueDate !== "string" ||
+      !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(body.dueDate)
+    )
+      throw new Invalid();
+    const date = new Date(body.dueDate + "T00:00:00Z");
+    if (
+      !Number.isFinite(date.valueOf()) ||
+      date.toISOString().slice(0, 10) !== body.dueDate
+    )
+      throw new Invalid();
+  }
   const create = body.key === undefined;
   if (
     !create &&
@@ -174,7 +214,7 @@ export async function change(env, body, bot, call = linear) {
     throw new Invalid();
   if (
     (create && (!body.title || !body.lane || body.updatedAt !== undefined)) ||
-    (!body.title && !body.lane)
+    (!body.title && !body.lane && !body.dueDate && !body.assignToMe)
   )
     throw new Invalid();
   const board = await loadBoard(env, call);
@@ -190,6 +230,13 @@ export async function change(env, body, bot, call = linear) {
     ? { teamId: env.LINEAR_TEAM_ID, labelIds: [env.PUBLIC_LABEL_ID] }
     : {};
   if (body.title) input.title = body.title.trim();
+  if (body.dueDate) input.dueDate = body.dueDate;
+  if (body.assignToMe) {
+    // The only permitted assignee is the personal read key's Linear account.
+    if (!board.owner || (issue?.assignee && issue.assignee.id !== board.owner))
+      throw new Conflict();
+    input.assigneeId = board.owner;
+  }
   if (body.lane) {
     const state = board.states
       .filter((s) => s.type === lanes[body.lane])
