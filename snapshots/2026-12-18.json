@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "valuationDate": "2026-12-18",
+  "reportedAt": "2026-12-19T10:45:31.000Z",
+  "currency": "CNY",
+  "isExample": false,
+  "source": "每日晚报自动报送（广发 wap 历史净值页 + 招行公开净值接口）",
+  "products": [
+    {
+      "id": "bocom-68-90db",
+      "bank": "招行",
+      "name": "交银68号90天B",
+      "holdingDays": 90,
+      "dailyAnnualizedPct": null,
+      "weeklyAnnualizedPct": 1.01,
+      "dailyIncomeCents": null
+    },
+    {
+      "id": "bocom-73-30d",
+      "bank": "招行",
+      "name": "交银73号30天",
+      "holdingDays": 30,
+      "dailyAnnualizedPct": null,
+      "weeklyAnnualizedPct": 2.04,
+      "dailyIncomeCents": null
+    },
+    {
+      "id": "gf-21d-51",
+      "bank": "广发",
+      "name": "广银21天51号",
+      "holdingDays": 21,
+      "dailyAnnualizedPct": -3.58,
+      "weeklyAnnualizedPct": 0.51,
+      "dailyIncomeCents": -15815
+    },
+    {
+      "id": "gf-60d-5a",
+      "bank": "广发",
+      "name": "广银2个月5号A",
+      "holdingDays": 60,
+      "dailyAnnualizedPct": 0,
+      "weeklyAnnualizedPct": 0.51,
+      "dailyIncomeCents": 0
+    },
+    {
+      "id": "zhaorui-tianjin-30d-10a",
+      "bank": "招行",
+      "name": "招睿添金30天10A",
+      "holdingDays": 30,
+      "dailyAnnualizedPct": null,
+      "weeklyAnnualizedPct": 1.01,
+      "dailyIncomeCents": null
+    },
+    {
+      "id": "zhaorui-tianli-14d",
+      "bank": "招行",
+      "name": "招睿添利14天",
+      "holdingDays": 14,
+      "dailyAnnualizedPct": null,
+      "weeklyAnnualizedPct": 1.53,
+      "dailyIncomeCents": null
+    },
+    {
+      "id": "zhongyou-hongjin-9",
+      "bank": "招行",
+      "name": "中邮鸿锦9号",
+      "holdingDays": 90,
+      "dailyAnnualizedPct": -3.53,
+      "weeklyAnnualizedPct": 0,
+      "dailyIncomeCents": -5370
+    }
+  ],
+  "reportedBankTotalsCents": {
+    "广发": -15815,
+    "招行": -5370
+  }
+}
