@@ -1,1 +1,1 @@
-{"plans":[],"runs":[{"runId":"run-20261220-01","date":"2026-12-20","startTime":"07:52:31","revision":1,"distanceKm":21.281,"durationSec":9596,"avgHeartRateBpm":162}]}
+{"plans":[{"month":"2026-09","revision":1,"sessions":[{"date":"2026-09-29","startTime":"20:00","type":"轻松跑","distanceKm":5,"targetPaceSecPerKm":525},{"date":"2026-09-30","startTime":"20:00","type":"间歇跑","distanceKm":4,"targetPaceSecPerKm":445}]}],"runs":[{"runId":"run-20261220-01","date":"2026-12-20","startTime":"07:52:31","revision":1,"distanceKm":21.281,"durationSec":9596,"avgHeartRateBpm":162}]}
