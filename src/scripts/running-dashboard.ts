@@ -6,6 +6,7 @@ import {
   parseHistory,
   summary,
   total,
+  type Session,
   type Run,
 } from "../lib/running";
 import plan from "../../examples/running-plan.json";
@@ -60,7 +61,7 @@ function metric(label: string, value: string, unit: string) {
   box.append(el("small", label), el("strong", value), el("span", unit));
   return box;
 }
-function actual(r: Run, index: number, count: number) {
+function actual(r: Run, index: number, count: number, target?: Session) {
   const a = el("article", "", "run-log");
   const stats = summary([r]);
   a.append(
@@ -75,6 +76,10 @@ function actual(r: Run, index: number, count: number) {
     metric("平均速度", stats.speed!.toFixed(2), "km/h"),
     metric("平均心率", stats.heart?.toString() ?? "—", "bpm"),
   );
+  if (count === 1 && target) {
+    const diff = Number((stats.km - target.distanceKm).toFixed(3));
+    metrics.append(metric("与计划相差", (diff > 0 ? "+" : "") + diff, "km"));
+  }
   a.append(metrics);
   return a;
 }
@@ -95,11 +100,9 @@ function draw() {
   byId("list-tab").setAttribute("aria-pressed", String(list));
   const notice = byId("run-notice");
   notice.hidden = !demo && !empty;
-  notice.querySelector("span")!.textContent = demo
-    ? "示例模式 · 以下为虚构的训练数据"
-    : "还没有跑步记录。可以先看看月计划与实跑的对照效果。";
+  notice.querySelector("span")!.textContent = demo ? "示例数据" : "暂无记录";
   const toggle = notice.querySelector("button")!;
-  toggle.textContent = demo ? "退出示例" : "查看示例";
+  toggle.textContent = demo ? "退出" : "查看示例 ↗";
   toggle.onclick = () => {
     demo = !demo;
     selected = demo ? result.client_payload.date : localDate();
@@ -118,9 +121,9 @@ function draw() {
   );
   const values = el("div", "", "run-metrics");
   values.append(
-    metric("跑步", String(runs.length), "次"),
-    metric("均配", pace(monthly.pace), "/km"),
-    metric("均心率", monthly.heart?.toString() ?? "—", "bpm"),
+    metric("实跑次数", String(runs.length), "次"),
+    metric("平均配速", pace(monthly.pace), "/km"),
+    metric("平均心率", monthly.heart?.toString() ?? "—", "bpm"),
   );
   const head = el("div", "", "run-between");
   head.append(
@@ -175,21 +178,50 @@ function draw() {
       detail.append(
         el("p", dayRuns.length + " 次实跑 · 共 " + km(total(dayRuns)) + " km"),
       );
-    dayRuns.forEach((r, i) => detail.append(actual(r, i, dayRuns.length)));
-  } else
-    detail.append(
-      el(
-        "p",
-        target ? "尚无实跑记录" : "当天没有计划或实跑记录。",
-        "run-blank",
-      ),
+    dayRuns.forEach((r, i) =>
+      detail.append(actual(r, i, dayRuns.length, target)),
     );
+  } else {
+    const emptyDay = el("div", "", "rest-day");
+    const template = byId("rest-art") as HTMLTemplateElement;
+    emptyDay.append(
+      template.content.cloneNode(true),
+      el("strong", target ? "尚无实跑记录" : "当天暂无安排"),
+    );
+    const nextDate = sessions.find(
+      (s) =>
+        s.date > selected &&
+        s.date >= today &&
+        !runs.some((r) => r.date === s.date),
+    );
+    if (nextDate && !target) {
+      const link = el(
+        "button",
+        "下次计划 · " +
+          Number(nextDate.date.slice(8)) +
+          " 日 " +
+          nextDate.type +
+          " →",
+      );
+      link.onclick = () => {
+        selected = nextDate.date;
+        draw();
+      };
+      emptyDay.append(link);
+    } else if (empty && !demo) {
+      const link = el("button", "浏览示例月历 →");
+      link.onclick = () => toggle.click();
+      emptyDay.append(link);
+    }
+    detail.append(emptyDay);
+  }
   grid.replaceChildren();
   grid.className = list ? "run-list" : "run-calendar";
   if (!list)
     for (const day of "一二三四五六日")
       grid.append(el("div", "周" + day, "run-week"));
   const cells = monthGrid(month);
+  renderWeeks(cells, month, sessions, runs);
   for (const date of cells) {
     const n = String(Number(date.slice(8)));
     if (!date.startsWith(month)) {
@@ -264,6 +296,48 @@ function draw() {
   }
   if (!grid.childElementCount)
     grid.append(el("p", "这个月还没有计划或实跑记录。", "run-blank"));
+}
+function renderWeeks(
+  cells: string[],
+  month: string,
+  targets: Session[],
+  runs: Run[],
+) {
+  const box = byId("run-weeks");
+  box.hidden = !targets.length && !runs.length;
+  box.replaceChildren();
+  if (box.hidden) return;
+  const head = el("div", "", "run-between");
+  head.append(el("h3", "每周跑量"), el("small", "按周一至周日统计 · 仅含本月"));
+  const chart = el("div", "", "weekly-chart");
+  const weeks = [];
+  for (let i = 0; i < cells.length; i += 7) {
+    const dates = cells.slice(i, i + 7).filter((d) => d.startsWith(month));
+    const goal = total(targets.filter((t) => dates.includes(t.date)));
+    const done = total(runs.filter((r) => dates.includes(r.date)));
+    weeks.push({ dates, goal, done });
+  }
+  const largest = Math.max(...weeks.map((w) => Math.max(w.goal, w.done)));
+  for (const { dates, goal, done } of weeks) {
+    const row = el("div", "", "weekly-row");
+    const range =
+      Number(dates[0].slice(8)) +
+      (dates.length === 1 ? "" : " – " + Number(dates.at(-1)!.slice(8))) +
+      " 日";
+    row.append(el("span", range));
+    const bars = el("div", "", "weekly-bars");
+    for (const [i, distance] of [goal, done].entries()) {
+      const bar = el("div");
+      const fill = el("div");
+      fill.style.width = (100 * distance) / largest + "%";
+      bar.append(fill);
+      bars.append(bar);
+      row.append(el("span", (i ? "实跑 " : "计划 ") + km(distance) + " km"));
+    }
+    row.append(bars);
+    chart.append(row);
+  }
+  box.append(head, chart);
 }
 function move(step: number) {
   const next = new Date(selected.slice(0, 7) + "-01T00:00:00Z");
