@@ -68,6 +68,12 @@ const path = Astro.url.pathname;
           >
             计划
           </a>
+          <a
+            href="/running/"
+            aria-current={path === "/running/" ? "page" : undefined}
+          >
+            跑步
+          </a>
         </nav>
       </header>
       <main id="main">

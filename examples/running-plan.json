@@ -1,0 +1,107 @@
+{
+  "event_type": "running_plan",
+  "client_payload": {
+    "month": "2026-12",
+    "revision": 1,
+    "sessions": [
+      {
+        "date": "2026-12-01",
+        "type": "轻松跑",
+        "distanceKm": 5,
+        "targetPaceSecPerKm": 390,
+        "startTime": "18:30"
+      },
+      {
+        "date": "2026-12-03",
+        "type": "节奏跑",
+        "distanceKm": 6,
+        "targetPaceSecPerKm": 335,
+        "startTime": "18:30"
+      },
+      {
+        "date": "2026-12-06",
+        "type": "长距离",
+        "distanceKm": 10,
+        "targetPaceSecPerKm": 405,
+        "startTime": "06:30"
+      },
+      {
+        "date": "2026-12-08",
+        "type": "恢复跑",
+        "distanceKm": 4,
+        "targetPaceSecPerKm": 420,
+        "startTime": "18:30"
+      },
+      {
+        "date": "2026-12-10",
+        "type": "间歇跑",
+        "distanceKm": 6,
+        "targetPaceSecPerKm": 325,
+        "startTime": "18:30"
+      },
+      {
+        "date": "2026-12-13",
+        "type": "长距离",
+        "distanceKm": 12,
+        "targetPaceSecPerKm": 400,
+        "startTime": "06:30"
+      },
+      {
+        "date": "2026-12-15",
+        "type": "轻松跑",
+        "distanceKm": 5,
+        "targetPaceSecPerKm": 385,
+        "startTime": "18:30"
+      },
+      {
+        "date": "2026-12-17",
+        "type": "节奏跑",
+        "distanceKm": 6,
+        "targetPaceSecPerKm": 340,
+        "startTime": "18:30"
+      },
+      {
+        "date": "2026-12-20",
+        "type": "长距离",
+        "distanceKm": 10,
+        "targetPaceSecPerKm": 400,
+        "startTime": "06:30"
+      },
+      {
+        "date": "2026-12-21",
+        "type": "轻松跑",
+        "distanceKm": 5,
+        "targetPaceSecPerKm": 390,
+        "startTime": "18:30"
+      },
+      {
+        "date": "2026-12-24",
+        "type": "间歇跑",
+        "distanceKm": 6,
+        "targetPaceSecPerKm": 320,
+        "startTime": "18:30"
+      },
+      {
+        "date": "2026-12-27",
+        "type": "长距离",
+        "distanceKm": 12,
+        "targetPaceSecPerKm": 405,
+        "startTime": "06:30"
+      },
+      {
+        "date": "2026-12-29",
+        "type": "恢复跑",
+        "distanceKm": 4,
+        "targetPaceSecPerKm": 420,
+        "startTime": "18:30"
+      },
+      {
+        "date": "2026-12-31",
+        "type": "轻松跑",
+        "distanceKm": 5,
+        "targetPaceSecPerKm": 390,
+        "startTime": "18:30"
+      }
+    ]
+  }
+}

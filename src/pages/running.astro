@@ -1,0 +1,80 @@
+---
+import Layout from "../layouts/Layout.astro";
+import "../styles/running.css";
+import { readFile } from "node:fs/promises";
+import { parseHistory } from "../lib/running";
+const raw = await readFile("public/running-data.json", "utf8").catch((e) => {
+  if (e.code !== "ENOENT") throw e;
+  return '{"plans":[],"runs":[]}';
+});
+const data = parseHistory(JSON.parse(raw));
+---
+
+<Layout
+  title="跑步日历"
+  description="按月对照跑步计划和实跑记录，查看起止时间、距离、配速、速度和平均心率。"
+>
+  <div id="running">
+    <section class="run-cover">
+      <p class="eyebrow">RUNNING JOURNAL</p>
+      <h1>
+        跑步日历<span>.</span>
+      </h1>
+      <p>把每一次出发，记在日历里。</p>
+    </section>
+    <div class="run-switch">
+      <div class="run-month">
+        <h2 id="month"></h2>
+        <button id="prev" aria-label="上个月">
+          ‹
+        </button>
+        <button id="next" aria-label="下个月">
+          ›
+        </button>
+        <button id="now">今天</button>
+      </div>
+      <div class="run-tabs">
+        <button id="calendar-tab" aria-pressed="true">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <rect x="2" y="4" width="16" height="14" rx="2" />
+            <path d="M2 9H18M6 2V6M14 2V6" />
+          </svg>
+          月历
+        </button>
+        <button id="list-tab" aria-pressed="false">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M3 5h1m4 0h9M3 10h1m4 0h9M3 15h1m4 0h9" />
+          </svg>
+          列表
+        </button>
+      </div>
+    </div>
+    <div id="run-notice" hidden>
+      <span></span>
+      <button></button>
+    </div>
+    <div class="run-layout">
+      <div class="run-main">
+        <div id="run-grid"></div>
+        <div class="run-legend">
+          <span>计划</span>
+          <span>实跑</span>
+          <small>公里 · 新加坡时间</small>
+        </div>
+      </div>
+      <aside>
+        <section id="run-totals" aria-label="月度统计"></section>
+        <section id="run-detail" aria-live="polite"></section>
+      </aside>
+    </div>
+    <noscript>请启用 JavaScript 查看跑步日历。</noscript>
+    <script
+      id="running-history"
+      type="application/json"
+      set:html={JSON.stringify(data).replaceAll("<", "\\u003c")}
+    />
+  </div>
+  <script>
+    import "../scripts/running-dashboard";
+  </script>
+</Layout>
