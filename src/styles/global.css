@@ -606,7 +606,7 @@ svg {
     margin-bottom: 28px;
   }
 }
-@media (max-width: 430px) {
+@media (max-width: 520px) {
   .site-header {
     height: auto;
     padding: 21px 0 16px;

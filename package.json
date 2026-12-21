@@ -22,6 +22,8 @@
     "finance:sync": "node scripts/finance-sync.mjs",
     "finance:demo": "node scripts/finance-sync.mjs --demo",
     "plan:setup": "uv run --no-project python scripts/plan-setup.py",
+    "running:send": "node scripts/running.mjs send",
+    "running:sync": "node scripts/running.mjs sync",
     "finance:send": "node scripts/send-finance-snapshot.mjs"
   },
   "dependencies": {
