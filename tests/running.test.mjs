@@ -12,6 +12,7 @@ import {
   summary,
   localDate,
   monthGrid,
+  trainingSummary,
   total,
 } from "../src/lib/running.ts";
 async function example(name) {
@@ -147,4 +148,87 @@ test("archive creates dedicated branch, retries concurrent updates and reads bac
   assert.ok(conflict);
   assert.equal(writes, 2);
   assert.deepEqual(await loadRunning(api), { plans: [plan], runs: [run] });
+});
+
+test("legacy placeholder is strength only for 其他 at 1 metre without target pace", () => {
+  const entry = {
+    date: plan.month + "-25",
+    startTime: "20:00",
+    type: "其他",
+    distanceKm: 0.001,
+  };
+  const convert = (x) =>
+    parsePlan({ ...plan, sessions: [{ ...entry, ...x }] }).sessions[0];
+  assert.deepEqual(convert({}), {
+    date: entry.date,
+    startTime: "20:00",
+    type: "力量训练",
+  });
+  for (const other of [
+    { type: "轻松跑" },
+    { distanceKm: 0.002 },
+    { targetPaceSecPerKm: 360 },
+  ])
+    assert.ok(convert(other).distanceKm > 0);
+});
+test("existing event names accept mixed plans, with or without distance", async () => {
+  const read = async (name) =>
+    JSON.parse(await readFile("examples/fitness-" + name + ".json", "utf8"));
+  const p = await read("plan"),
+    r = await read("result");
+  assert.equal(p.event_type, "running_plan");
+  assert.equal(r.event_type, "running_result");
+  const mixed = parseEvent(p.event_type, p.client_payload),
+    strength = parseEvent(r.event_type, r.client_payload);
+  assert.equal(total(mixed.sessions), 96);
+  assert.equal(mixed.sessions.filter((s) => s.date === run.date).length, 2);
+  assert.deepEqual(summary([strength, run]), summary([run]));
+  assert.equal(interval(strength), "20:05:00 – 20:37:00");
+  assert.deepEqual(trainingSummary(mixed.sessions, [run, strength]), {
+    planned: 5,
+    completed: 1,
+    count: 1,
+    seconds: 1920,
+  });
+  const data = { plans: [mixed], runs: [run, strength] };
+  assert.deepEqual(parseHistory(JSON.parse(JSON.stringify(data))), data);
+  assert.equal(merge(data, strength), "unchanged");
+});
+test("other sports support timing and sets without counting km in running", () => {
+  const item = {
+    date: run.date,
+    startTime: "20:00",
+    runId: "gym",
+    revision: 1,
+    type: "自重训练",
+    durationSec: 900,
+  };
+  const gym = parseRun({ ...item, sets: 3, repsPerSet: 12 });
+  assert.equal(gym.avgHeartRateBpm, null);
+  assert.equal(gym.distanceKm, undefined);
+  for (const distanceKm of [0, null])
+    assert.deepEqual(parseRun({ ...item, distanceKm }), parseRun(item));
+  const cycle = parseRun({ ...item, type: "骑行", distanceKm: 15 });
+  assert.equal(total([gym, cycle]), 0);
+  assert.equal(summary([cycle]).speed, null);
+  const targets = [
+    { type: "力量训练", date: run.date },
+    { type: "自重训练", date: run.date },
+  ];
+  assert.equal(trainingSummary(targets, [gym]).completed, 1);
+  assert.equal(
+    trainingSummary(targets, [gym, { ...gym, type: "上肢训练" }]).completed,
+    2,
+  );
+  for (const bad of [
+    { repsPerSet: 4 },
+    { sets: -1 },
+    { sets: 1.2 },
+    { distanceKm: 0.001 },
+    { durationSec: 0 },
+    { type: "unknown" },
+    { speedKmh: 9 },
+    { route: "GPS" },
+  ])
+    assert.throws(() => parseRun({ ...item, ...bad }));
 });

@@ -24,7 +24,7 @@ test("published routes have canonical URLs and accessible navigation", async () 
     "about/index.html",
     "posts/welcome/index.html",
     "finance/index.html",
-    "running/index.html",
+    "fitness/index.html",
   ]) {
     const html = await readFile(path.join(root, route), "utf8");
     assert.match(html, /lang="zh-CN"/);
@@ -72,7 +72,7 @@ test("sitemap is retained without RSS or GitHub profile links", async () => {
   const xml = await readFile(path.join(root, "sitemap.xml"), "utf8");
   assert.ok(xml.includes("https://ancalmer.com/posts/welcome/"));
   assert.ok(xml.includes("https://ancalmer.com/finance/"));
-  assert.ok(xml.includes("https://ancalmer.com/running/"));
+  assert.ok(xml.includes("https://ancalmer.com/fitness/"));
   assert.ok(!xml.includes("localhost"));
   await assert.rejects(access(path.join(root, "rss.xml")), { code: "ENOENT" });
   for (const file of (await files(root)).filter((file) =>
@@ -82,4 +82,11 @@ test("sitemap is retained without RSS or GitHub profile links", async () => {
     assert.doesNotMatch(html, /application\/rss\+xml|href="\/rss\.xml"/);
     assert.doesNotMatch(html, /href="https:\/\/github\.com\/alien-ye\/?"/);
   }
+});
+
+test("fitness has a navigation entry and preserves legacy running links", async () => {
+  const home = await readFile(path.join(root, "index.html"), "utf8");
+  const old = await readFile(path.join(root, "running/index.html"), "utf8");
+  assert.match(home, /href="\/fitness\/"[^>]*>\s*健身/);
+  assert.ok(old.includes("/fitness/") && old.includes("location.search"));
 });

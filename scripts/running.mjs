@@ -17,7 +17,7 @@ if (mode === "sync") {
     data.plans.length,
     "plans and",
     data.runs.length,
-    "runs",
+    "activities",
   );
 } else if (mode === "ingest") {
   if (
@@ -80,7 +80,7 @@ if (mode === "sync") {
       }
       if (!verified)
         throw new Error("Check Actions and revision before retrying");
-      console.log("Verified on https://ancalmer.com/running/");
+      console.log("Verified on https://ancalmer.com/fitness/");
     }
   }
 } else throw new Error("Unknown command");
