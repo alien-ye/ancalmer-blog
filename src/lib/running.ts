@@ -7,23 +7,54 @@ export const kinds = [
   "比赛",
   "其他",
 ] as const;
-export type Session = {
-  date: string;
-  startTime?: string;
-  type: (typeof kinds)[number];
-  distanceKm: number;
-  targetPaceSecPerKm?: number;
+
+export const workouts = [
+  "上肢/自重训练",
+  "上肢训练",
+  "自重训练",
+  "下肢训练",
+  "核心训练",
+  "全身训练",
+  "力量训练",
+  "拉伸",
+  "瑜伽",
+  "普拉提",
+  "跳绳",
+  "羽毛球",
+  "篮球",
+  "网球",
+  "徒步",
+  "游泳",
+  "骑行",
+  "步行",
+  "其他训练",
+] as const;
+type WorkoutType = (typeof workouts)[number];
+type RunningType = (typeof kinds)[number] | "跑步";
+type Volume = { sets?: number; repsPerSet?: number };
+type Training = Volume & {
+  type: WorkoutType;
+  distanceKm?: number;
+  targetPaceSecPerKm?: never;
 };
+export type Session = { date: string; startTime?: string } & (
+  | { type: RunningType; distanceKm: number; targetPaceSecPerKm?: number }
+  | (Training & { durationSec?: number })
+);
 export type Plan = { month: string; revision: number; sessions: Session[] };
 export type Run = {
   date: string;
   startTime: string;
   runId: string;
   revision: number;
-  distanceKm: number;
   durationSec: number;
   avgHeartRateBpm: number | null;
-};
+} & ({ type?: RunningType; distanceKm: number } | Training);
+export function isTraining<T extends Run | Session>(
+  item: T,
+): item is T & Training {
+  return workouts.some((type) => item.type === type);
+}
 export type History = { plans: Plan[]; runs: Run[] };
 
 function check(test: unknown, message: string): asserts test {
@@ -70,6 +101,52 @@ function distance(x: unknown) {
   );
   return km;
 }
+
+function volume(x: Record<string, unknown>): Volume {
+  check(
+    x.sets !== undefined || x.repsPerSet === undefined,
+    "repsPerSet requires sets",
+  );
+  return {
+    ...(x.sets === undefined ? {} : { sets: number(x.sets, 1000) }),
+    ...(x.repsPerSet === undefined
+      ? {}
+      : { repsPerSet: number(x.repsPerSet, 10000) }),
+  };
+}
+function workout(x: Record<string, unknown>): Training | undefined {
+  const type = workouts.find((t) => t === x.type);
+  if (!type) {
+    check(
+      x.sets === undefined && x.repsPerSet === undefined,
+      "Set counts require a non-running activity",
+    );
+    return;
+  }
+  check(
+    x.speedKmh === undefined && x.targetPaceSecPerKm === undefined,
+    "Running speed and pace cannot be used for this type",
+  );
+  if (x.distanceKm == null || x.distanceKm === 0) return { type, ...volume(x) };
+  check(
+    ["骑行", "游泳", "步行", "徒步"].includes(type),
+    "Omit distance for this training type",
+  );
+  return { type, ...volume(x), distanceKm: distance(x.distanceKm) };
+}
+function runningType(value: unknown) {
+  const type = [...kinds, "跑步" as const].find((k) => k === value);
+  check(type, "Unknown activity type");
+  return type;
+}
+// The original input required distance even for the owner's bodyweight sessions.
+function isPlaceholder(x: Record<string, unknown>) {
+  return (
+    x.type === "其他" &&
+    x.distanceKm === 0.001 &&
+    x.targetPaceSecPerKm === undefined
+  );
+}
 export function parsePlan(x: unknown): Plan {
   fields(x, "month revision sessions");
   const month = x.month;
@@ -80,34 +157,55 @@ export function parsePlan(x: unknown): Plan {
     "Invalid month",
   );
   check(
-    Array.isArray(x.sessions) && x.sessions.length <= 31,
-    "Expected up to 31 sessions",
+    Array.isArray(x.sessions) && x.sessions.length <= 124,
+    "Expected up to 124 sessions",
   );
   const seen = new Set<string>();
   const sessions = x.sessions
-    .map((item) => {
-      fields(item, "date startTime type distanceKm targetPaceSecPerKm");
-      const day = date(item.date);
-      check(
-        day.startsWith(month + "-") && !seen.has(day),
-        "Expected one target per date within plan month",
+    .map((item): Session => {
+      fields(
+        item,
+        "date startTime type distanceKm targetPaceSecPerKm durationSec sets repsPerSet",
       );
-      seen.add(day);
-      const type = kinds.find((k) => k === item.type);
-      check(type, "Invalid session type");
-      return {
-        date: day,
+      const base = {
+        date: date(item.date),
         ...(item.startTime === undefined
           ? {}
           : { startTime: parseTime(item.startTime) }),
-        type,
+      };
+      const activity = isPlaceholder(item)
+        ? workout({ ...item, type: "力量训练", distanceKm: undefined })
+        : workout(item);
+      const key = base.date + "/" + (activity?.type ?? "跑步");
+      check(
+        base.date.startsWith(month + "-") && !seen.has(key),
+        "Duplicate activity for date or outside the plan month",
+      );
+      seen.add(key);
+      if (activity)
+        return {
+          ...base,
+          ...activity,
+          ...(item.durationSec === undefined
+            ? {}
+            : { durationSec: number(item.durationSec, 604800) }),
+        };
+      check(item.durationSec === undefined, "Use distance for a running plan");
+      return {
+        ...base,
+        type: runningType(item.type),
         distanceKm: distance(item.distanceKm),
         ...(item.targetPaceSecPerKm === undefined
           ? {}
           : { targetPaceSecPerKm: number(item.targetPaceSecPerKm, 7200) }),
       };
     })
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        (a.startTime ?? "").localeCompare(b.startTime ?? "") ||
+        a.type.localeCompare(b.type),
+    );
   return {
     month,
     revision: number(x.revision, Number.MAX_SAFE_INTEGER),
@@ -117,13 +215,28 @@ export function parsePlan(x: unknown): Plan {
 export function parseRun(x: unknown): Run {
   fields(
     x,
-    "date startTime runId revision distanceKm durationSec avgHeartRateBpm speedKmh",
+    "date startTime runId revision type sets repsPerSet distanceKm durationSec avgHeartRateBpm speedKmh",
   );
   const runId = x.runId;
   check(
     typeof runId === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(runId),
     "Invalid runId",
   );
+  const base = {
+    runId,
+    date: date(x.date),
+    startTime: parseTime(x.startTime),
+    revision: number(x.revision, Number.MAX_SAFE_INTEGER),
+  };
+  const activity = workout(x);
+  if (activity)
+    return {
+      ...base,
+      ...activity,
+      durationSec: number(x.durationSec, 604800),
+      avgHeartRateBpm:
+        x.avgHeartRateBpm == null ? null : number(x.avgHeartRateBpm, 300),
+    };
   const distanceKm = distance(x.distanceKm);
   check(
     (x.durationSec === undefined) !== (x.speedKmh === undefined),
@@ -135,10 +248,8 @@ export function parseRun(x: unknown): Run {
     604800,
   );
   return {
-    runId,
-    date: date(x.date),
-    startTime: parseTime(x.startTime),
-    revision: number(x.revision, Number.MAX_SAFE_INTEGER),
+    ...base,
+    ...(x.type === undefined ? {} : { type: runningType(x.type) }),
     distanceKm,
     durationSec,
     avgHeartRateBpm:
@@ -170,12 +281,53 @@ export function recordFor(data: History, record: Plan | Run) {
     (item) => keyOf(item) === keyOf(record),
   );
 }
-export function total(items: { distanceKm: number }[]) {
+export function total(items: (Session | Run)[]) {
   return (
-    items.reduce((sum, r) => sum + Math.round(r.distanceKm * 1000), 0) / 1000
+    items.reduce(
+      (sum, r) => sum + (isTraining(r) ? 0 : Math.round(r.distanceKm * 1000)),
+      0,
+    ) / 1000
   );
 }
-export function summary(runs: Run[]) {
+export function trainingSummary(plans: Session[], actual: Run[]) {
+  const targets = plans.filter(isTraining);
+  const items = actual.filter(isTraining);
+  // Match specific labels first. A general strength slot can use a more specific result once.
+  const unused = new Set(items);
+  const completed = targets
+    .slice()
+    .sort(
+      (a, b) => Number(a.type === "力量训练") - Number(b.type === "力量训练"),
+    )
+    .filter((t) => {
+      const hit = items.find(
+        (i) =>
+          unused.has(i) &&
+          i.date === t.date &&
+          (i.type === t.type ||
+            (t.type === "力量训练" &&
+              [
+                "自重训练",
+                "上肢训练",
+                "下肢训练",
+                "全身训练",
+                "核心训练",
+                "上肢/自重训练",
+              ].includes(i.type))),
+      );
+      if (!hit) return false;
+      unused.delete(hit);
+      return true;
+    });
+  return {
+    planned: targets.length,
+    completed: completed.length,
+    count: items.length,
+    seconds: items.reduce((sum, i) => sum + i.durationSec, 0),
+  };
+}
+export function summary(all: Run[]) {
+  const runs = all.filter((r) => !isTraining(r));
   const km = total(runs),
     seconds = runs.reduce((s, r) => s + r.durationSec, 0);
   const heart = runs.filter((r) => r.avgHeartRateBpm !== null);

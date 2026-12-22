@@ -1,120 +1,17 @@
----
-import Layout from "../layouts/Layout.astro";
-import "../styles/running.css";
-import { readFile } from "node:fs/promises";
-import { parseHistory } from "../lib/running";
-const raw = await readFile("public/running-data.json", "utf8").catch((e) => {
-  if (e.code !== "ENOENT") throw e;
-  return '{"plans":[],"runs":[]}';
-});
-const data = parseHistory(JSON.parse(raw));
----
-
-<Layout
-  title="跑步日历"
-  description="按月对照跑步计划和实跑记录，查看起止时间、距离、配速、速度和平均心率。"
->
-  <div id="running">
-    <section class="run-cover">
-      <p class="eyebrow">RUNNING JOURNAL</p>
-      <h1>
-        跑步日历<span>.</span>
-      </h1>
-      <p>训练计划与实跑记录</p>
-    </section>
-    <div class="run-switch">
-      <div class="run-month">
-        <h2 id="month"></h2>
-        <button id="prev" aria-label="上个月">
-          ‹
-        </button>
-        <button id="next" aria-label="下个月">
-          ›
-        </button>
-        <button id="now">今天</button>
-      </div>
-      <div id="run-notice" hidden>
-        <span></span>
-        <button></button>
-      </div>
-      <div class="run-tabs">
-        <button id="calendar-tab" aria-pressed="true">
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <rect x="2" y="4" width="16" height="14" rx="2" />
-            <path d="M2 9H18M6 2V6M14 2V6" />
-          </svg>
-          月历
-        </button>
-        <button id="list-tab" aria-pressed="false">
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M3 5h1m4 0h9M3 10h1m4 0h9M3 15h1m4 0h9" />
-          </svg>
-          列表
-        </button>
-      </div>
-    </div>
-    <div class="run-layout">
-      <div class="run-main">
-        <div class="run-legend">
-          <span>计划</span>
-          <span>实跑</span>
-          <small>公里 · 新加坡时间</small>
-        </div>
-        <div id="run-grid"></div>
-      </div>
-      <aside>
-        <section id="run-totals" aria-label="月度统计"></section>
-        <section id="run-detail" aria-live="polite"></section>
-      </aside>
-    </div>
-    <section id="run-weeks" aria-label="本月每周跑量" hidden></section>
-    <template id="rest-art">
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 160 74"
-        fill="none"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <ellipse cx="80" cy="63" rx="57" ry="3" fill="#e8ece4" />
-        <path
-          d="M8 43h14m-6-8h19m-8-8h10"
-          stroke="#91ad9b"
-          stroke-width="2.5"
-        />
-        <path
-          d="M33 51l8-29q2-6 9-1l6 6q9 4 18-7l6-9q3-3 6 2 9 19 36 26 11 2 12 12-17 8-58 4z"
-          fill="#cadbc8"
-          stroke="#386356"
-          stroke-width="2"
-        />
-        <path
-          d="M72 24l11 12 18-6m-40-1 18 15 34-10"
-          stroke="#fdfbf3"
-          stroke-width="4"
-        />
-        <path d="M39 35q16 2 21 15H35z" fill="#61927c" />
-        <path
-          d="M33 46q58 10 100 2 8 5-4 10-20 8-62 0l-34-2q-5-2 0-10z"
-          fill="#fff5d9"
-          stroke="#386356"
-          stroke-width="2"
-        />
-        <path
-          d="M81 22l8-5m0 10 8-4m1 9 7-4"
-          stroke="#bd5533"
-          stroke-width="3"
-        />
-      </svg>
-    </template>
-    <noscript>请启用 JavaScript 查看跑步日历。</noscript>
-    <script
-      id="running-history"
-      type="application/json"
-      set:html={JSON.stringify(data).replaceAll("<", "\\u003c")}
-    />
-  </div>
-  <script>
-    import "../scripts/running-dashboard";
-  </script>
-</Layout>
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>健身日历 · Ancalmer</title>
+    <link rel="canonical" href="https://ancalmer.com/fitness/" />
+    <script is:inline>
+      location.replace("/fitness/" + location.search + location.hash);
+    </script>
+    <noscript>
+      <meta http-equiv="refresh" content="0;url=/fitness/" />
+    </noscript>
+  </head>
+  <body>
+    <a href="/fitness/">前往健身日历</a>
+  </body>
+</html>

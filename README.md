@@ -2,9 +2,9 @@
 
 Josh Ye 的个人博客，目标域名是 <https://ancalmer.com>。Astro 静态构建，文章保存在 Markdown 文件中。
 
-## 跑步日历
+## 健身日历
 
-[跑步日历](https://ancalmer.com/running/) 对照每月计划和实际起止时间、距离、用时、平均心率、配速及速度。按月发送计划，每次结束后发送一条实跑记录。详见 [JSON 请求与 bot 接入](docs/running-bot.md)。本地运行 `pnpm run running:sync` 读取公开数据，或用 `/running/?demo=1` 预览虚构示例。
+[健身日历](https://ancalmer.com/fitness/) 支持跑步、上肢、自重等多类运动，单独统计跑量与非跑步训练次数、时长和组次。原有跑步链接和事件仍可用。详见 [JSON 请求与 bot 接入](docs/running-bot.md)。本地运行 `pnpm run running:sync` 读取公开数据，或用 `/fitness/?demo=1` 预览虚构示例。
 
 ## 理财看板
 

@@ -279,9 +279,68 @@
   padding: 2px 6px;
   justify-self: start;
 }
-.run-list .run-done {
+.run-list .actual-items {
   grid-column: 3;
 }
+.run-list .planned-items {
+  grid-column: 2;
+}
+.planned-items,
+.actual-items {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+#running .sports {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 14px;
+}
+#running .sports button {
+  padding: 7px 16px;
+  color: var(--gray);
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 30px;
+}
+#running .sports button[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--white);
+}
+#running .sports button:hover {
+  border-color: var(--moss);
+}
+.training-total {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  grid-column: 1/-1;
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid #ffffff30;
+  font-size: 12px;
+  color: #e6f2ec;
+}
+.training-total strong {
+  font-weight: 550;
+}
+.run-target + .run-target {
+  margin-top: 8px;
+}
+.run-log + .run-log {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+#running .run-list :is(.run-goal, .run-done) {
+  overflow-wrap: anywhere;
+}
+
 .run-list :is(.run-goal, .run-done) {
   padding: 4px 8px;
   justify-self: start;
@@ -593,9 +652,19 @@
     gap: 4px;
     padding: 10px;
   }
+  .run-list .actual-items,
+  .run-list .planned-items {
+    grid-column: 2;
+  }
+  .run-calendar :is(.planned-items, .actual-items) {
+    align-items: center;
+  }
+  #running .sports button {
+    font-size: 12px;
+    padding: 6px 14px;
+  }
   .run-list .run-done,
   .run-list .run-goal {
-    grid-column: 2;
     font-size: 12px;
   }
   .run-list .run-number {
@@ -785,5 +854,16 @@
   .weekly-bars {
     grid-row: 2;
     grid-column: 1/-1;
+  }
+}
+
+@media (max-width: 570px), (min-width: 801px) and (max-width: 900px) {
+  .run-calendar .compact-distance {
+    font-size: 10px;
+    letter-spacing: -0.25px;
+    padding: 0 1px;
+  }
+  .run-calendar .compact-distance:before {
+    display: none;
   }
 }
