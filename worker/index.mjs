@@ -1,6 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import {
   loadBoard,
+  reconcile,
   snapshot,
   change,
   publish,
@@ -63,6 +64,19 @@ const page = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <body class="plan-editor"><main><a href="https://ancalmer.com/plan/">← 返回公开看板</a>
 <section id="plan" data-edit><h1>编辑计划</h1><p>正在读取 Linear…</p></section></main></body></html>`;
 
+async function editorPage(env) {
+  if (!env.ASSETS) return page;
+  const response = await env.ASSETS.fetch(new Request(editor + "/lessons/"));
+  if (!response.ok) throw new Error("Missing lessons");
+  const html = await response.text();
+  const templates = html.match(/<template\b[\s\S]*?<\/template>/g);
+  if (!templates?.length) throw new Error("Missing templates");
+  const content = templates
+    .join("")
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/g, "")
+    .replaceAll('href="/plan/', 'href="https://ancalmer.com/plan/');
+  return page.replace("</main>", () => content + "</main>");
+}
 function diagnostic(error) {
   return error instanceof LinearFailure
     ? { code: error.code, status: error.status, line: error.line }
@@ -96,7 +110,11 @@ export async function handle(req, env, ctx, { verifyKey, call } = {}) {
         headers: {
           "Content-Type": "application/json",
           "Cache-Control": json ? "public, max-age=60" : "no-store",
-          "Access-Control-Allow-Origin": "https://ancalmer.com",
+          "Access-Control-Allow-Origin":
+            req.headers.get("Origin") === "null"
+              ? "null"
+              : "https://ancalmer.com",
+          Vary: "Origin",
           "X-Content-Type-Options": "nosniff",
         },
       });
@@ -106,7 +124,7 @@ export async function handle(req, env, ctx, { verifyKey, call } = {}) {
     if (!(await authorized(req, env, bot, verifyKey))) return fail(403);
     if (req.method === "GET" && !bot) {
       if (pathname === "/")
-        return new Response(page, {
+        return new Response(await editorPage(env), {
           headers: {
             ...headers,
             "Content-Type": "text/html; charset=utf-8",
@@ -164,5 +182,15 @@ export async function handle(req, env, ctx, { verifyKey, call } = {}) {
 
 export default {
   fetch: (req, env, ctx) => handle(req, env, ctx),
-  scheduled: (_event, env, ctx) => ctx.waitUntil(refresh(env)),
+  scheduled: (event, env, ctx) =>
+    ctx.waitUntil(
+      (async () => {
+        try {
+          if (new Date(event.scheduledTime).getUTCMinutes() === 0)
+            await reconcile(env);
+        } finally {
+          await refresh(env);
+        }
+      })(),
+    ),
 };

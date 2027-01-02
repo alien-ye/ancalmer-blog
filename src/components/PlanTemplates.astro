@@ -1,0 +1,21 @@
+---
+import AgentLesson from "./AgentLesson.astro";
+import { lessons } from "../lib/agent-lessons.json";
+---
+
+{lessons.map((lesson) => (
+  <template
+    id={"lesson-" + lesson.key}
+    data-week={lesson.week}
+    data-day={lesson.day}
+    data-topic={lesson.topic}
+  >
+    <details class="daily-guide">
+      <summary>学习讲义 · {lesson.title}</summary>
+      <AgentLesson lesson={lesson} />
+      <a href={"https://ancalmer.com/plan/guide/#" + lesson.key}>
+        在全文中阅读 →
+      </a>
+    </details>
+  </template>
+))}

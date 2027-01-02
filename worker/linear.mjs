@@ -1,3 +1,6 @@
+import course from "../src/lib/agent-lessons.json" with { type: "json" };
+const lessons = new Set(course.lessons.map((l) => l.key));
+const projectName = "Agent 工程实战 · 55 天";
 // The only Linear queries this service can perform. Never accept arbitrary GraphQL.
 export const queries = {
   board: `query Board($team:String!, $label:ID!, $after:String) {
@@ -17,6 +20,15 @@ export const queries = {
   }`,
   cycles: `query Schedule($team:String!) {
     team(id:$team) { id cycles(first:50) { nodes { id startsAt endsAt } } }
+  }`,
+  projects: `query Projects($team:String!) {
+    team(id:$team){ id projects(first:50){pageInfo{hasNextPage} nodes{id name}} }
+  }`,
+  projectCreate: `mutation CourseProject($input:ProjectCreateInput!){
+    result:projectCreate(input:$input){success project{id}}
+  }`,
+  cycleCreate: `mutation CourseCycle($input:CycleCreateInput!){
+    result:cycleCreate(input:$input){success cycle{id}}
   }`,
   create: `mutation Create($input:IssueCreateInput!) {
     result:issueCreate(input:$input){success issue {identifier}}
@@ -55,10 +67,9 @@ function failureCode(status, errors) {
 }
 
 export async function linear(env, operation, variables) {
-  const key =
-    operation === "board" || operation === "cycles"
-      ? env.LINEAR_READ_KEY
-      : env.LINEAR_WRITE_KEY;
+  const key = ["board", "cycles", "projects"].includes(operation)
+    ? env.LINEAR_READ_KEY
+    : env.LINEAR_WRITE_KEY;
   if (!key || !env.LINEAR_TEAM_ID || !env.PUBLIC_LABEL_ID)
     throw new LinearFailure("SETTINGS");
   const response = await fetch("https://api.linear.app/graphql", {
@@ -182,8 +193,24 @@ export async function change(env, body, bot, call = linear) {
           "updatedAt",
           "dueDate",
           "assignToMe",
+          "moveToCurrent",
+          "align",
         ].includes(k),
     )
+  )
+    throw new Invalid();
+  if (
+    body.moveToCurrent !== undefined &&
+    (body.moveToCurrent !== true ||
+      !["todo", "doing", "done"].includes(body.lane))
+  )
+    throw new Invalid();
+  if (
+    body.align !== undefined &&
+    (!bot ||
+      !body.key ||
+      !["project", "cycle"].includes(body.align) ||
+      Object.keys(body).length !== 3)
   )
     throw new Invalid();
   if (body.assignToMe !== undefined && body.assignToMe !== true)
@@ -220,7 +247,11 @@ export async function change(env, body, bot, call = linear) {
     throw new Invalid();
   if (
     (create && (!body.title || !body.lane || body.updatedAt !== undefined)) ||
-    (!body.title && !body.lane && !body.dueDate && !body.assignToMe)
+    (!body.title &&
+      !body.lane &&
+      !body.dueDate &&
+      !body.assignToMe &&
+      !body.align)
   )
     throw new Invalid();
   const board = await loadBoard(env, call);
@@ -235,6 +266,16 @@ export async function change(env, body, bot, call = linear) {
   const input = create
     ? { teamId: env.LINEAR_TEAM_ID, labelIds: [env.PUBLIC_LABEL_ID] }
     : {};
+  if (body.align) {
+    if (!eligible(board, issue)) throw new Conflict();
+    if (body.align === "project") {
+      if (issue.project) throw new Conflict();
+      input.projectId = await courseProject(env, call);
+    } else {
+      if (issue.cycle) throw new Conflict();
+      input.cycleId = await courseCycle(env, issue.dueDate, call);
+    }
+  }
   if (body.title) input.title = body.title.trim();
   if (body.dueDate) input.dueDate = body.dueDate;
   if (body.assignToMe) {
@@ -267,7 +308,7 @@ export async function change(env, body, bot, call = linear) {
           (c) => Date.parse(c.startsAt) <= day && day < Date.parse(c.endsAt),
         )?.id ?? null;
     } else if (body.lane === "backlog") input.cycleId = null;
-    else if (body.lane !== "cancel") {
+    else if (body.lane !== "cancel" && (create || body.moveToCurrent)) {
       if (!board.cycle) throw new Invalid();
       input.cycleId = board.cycle.id;
     }
@@ -280,4 +321,86 @@ export async function change(env, body, bot, call = linear) {
   if (!result?.success || !result.issue?.identifier)
     throw new Error("Write failed");
   return result.issue.identifier;
+}
+
+function eligible(board, issue) {
+  return (
+    lessons.has(issue.identifier) &&
+    !!board.owner &&
+    issue.assignee?.id === board.owner &&
+    ["started", "unstarted"].includes(issue.state.type) &&
+    issue.dueDate >= "2027-01-01" &&
+    issue.dueDate <= "2027-03-18"
+  );
+}
+async function courseProject(env, call) {
+  const { team } = await call(env, "projects", { team: env.LINEAR_TEAM_ID });
+  if (team?.id !== env.LINEAR_TEAM_ID || team.projects.pageInfo.hasNextPage)
+    throw new Conflict();
+  const found = team.projects.nodes.filter((p) => p.name === projectName);
+  if (found.length > 1) throw new Conflict();
+  if (found.length) return found[0].id;
+  const { result } = await call(env, "projectCreate", {
+    input: {
+      teamIds: [team.id],
+      name: projectName,
+      startDate: "2027-01-01",
+      targetDate: "2027-03-18",
+    },
+  });
+  if (!result?.success || !result.project?.id) throw new Conflict();
+  return result.project.id;
+}
+function matchDate(cycles, date) {
+  const day = Date.parse(date + "T12:00:00+08:00");
+  return cycles.find(
+    (c) => Date.parse(c.startsAt) <= day && day < Date.parse(c.endsAt),
+  );
+}
+async function courseCycle(env, date, call) {
+  const { team } = await call(env, "cycles", { team: env.LINEAR_TEAM_ID });
+  if (team?.id !== env.LINEAR_TEAM_ID) throw new Conflict();
+  const cycles = team.cycles.nodes;
+  const existing = matchDate(cycles, date);
+  if (existing) return existing.id;
+  const week = 7 * 86400000;
+  const next = Math.max(...cycles.map((c) => Date.parse(c.endsAt)));
+  // Only extend contiguous seven-day periods, never change team settings.
+  const day = Date.parse(date + "T12:00:00+08:00");
+  if (!(
+    day >= next &&
+    day < next + week &&
+    cycles.some(
+      (c) =>
+        Date.parse(c.startsAt) === next - week && Date.parse(c.endsAt) === next,
+    )
+  ))
+    throw new Conflict();
+  const { result } = await call(env, "cycleCreate", {
+    input: {
+      teamId: team.id,
+      startsAt: new Date(next).toISOString(),
+      endsAt: new Date(next + week).toISOString(),
+    },
+  });
+  if (!result?.success || !result.cycle?.id) throw new Conflict();
+  return result.cycle.id;
+}
+export async function reconcile(env, call = linear) {
+  const board = await loadBoard(env, call);
+  const pending = board.issues.filter((i) => eligible(board, i) && !i.cycle);
+  if (!pending.length) return;
+  const { team } = await call(env, "cycles", { team: env.LINEAR_TEAM_ID });
+  if (team?.id !== env.LINEAR_TEAM_ID) throw new Conflict();
+  let count = 0;
+  for (const issue of pending) {
+    const cycle = matchDate(team.cycles.nodes, issue.dueDate);
+    if (!cycle) continue;
+    const { result } = await call(env, "update", {
+      id: issue.id,
+      input: { cycleId: cycle.id },
+    });
+    if (!result?.success) throw new Conflict();
+    if (++count === 5) break;
+  }
 }
