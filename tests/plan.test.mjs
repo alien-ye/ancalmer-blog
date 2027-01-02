@@ -571,7 +571,7 @@ test("hourly reconciliation covers renamed lessons without touching unrelated wo
     { ...studyIssue, assignee: null },
     { ...studyIssue, cycle: week },
     { ...studyIssue, state: { type: "completed" } },
-    { ...studyIssue, dueDate: "2027-03-19" },
+    { ...studyIssue, dueDate: "2027-03-20" },
   ]);
   await reconcile(f.env, f.call);
   assert.deepEqual(
@@ -629,5 +629,74 @@ test("window migration requires opt-in, course ownership, bot and exact previous
   f.env.COURSE_SETUP = "extend-12";
   await assert.rejects(change(f.env, body, false, call), Invalid);
   assert.equal(await change(f.env, body, true, call), "ANC-58");
+  await assert.rejects(change(f.env, body, true, call), Conflict);
+});
+
+test("55 lessons move to Monday-Friday weeks, with deadline and cycle in one mutation", async () => {
+  const { lessons } = JSON.parse(
+    await readFile("src/lib/agent-lessons.json", "utf8"),
+  );
+  const cycles = Array.from({ length: 11 }, (_, i) => ({
+    id: String(i + 3),
+    startsAt: new Date(Date.UTC(2027, 0, 3 + 7 * i, 16)).toISOString(),
+    endsAt: new Date(Date.UTC(2027, 0, 10 + 7 * i, 16)).toISOString(),
+  }));
+  const dates = new Set();
+  for (const l of lessons) {
+    const task = {
+      ...studyIssue,
+      identifier: l.key,
+      dueDate: l.day === 1 ? "2027-01-01" : "2027-01-04",
+      project: { id: "P", name: "Agent 工程实战 · 55 天" },
+    };
+    const f = courseFixture([task]);
+    const call = (env, op, vars) =>
+      op === "cycles"
+        ? { team: { id: "team", cycles: { nodes: cycles } } }
+        : f.call(env, op, vars);
+    await change(
+      f.env,
+      { key: l.key, updatedAt: task.updatedAt, align: "calendar" },
+      true,
+      call,
+    );
+    const input = f.calls.at(-1).vars.input;
+    const expected = new Date(
+      Date.UTC(2027, 0, 4 + (l.week - 1) * 7 + l.day - 1),
+    );
+    assert.equal(expected.getUTCDay(), l.day);
+    assert.deepEqual(input, {
+      cycleId: String(l.week + 2),
+      dueDate: expected.toISOString().slice(0, 10),
+    });
+    dates.add(input.dueDate);
+  }
+  assert.equal(dates.size, 55);
+  assert.equal([...dates].at(-1), "2027-03-19");
+});
+test("project date migration is scoped and does not overwrite unrelated dates", async () => {
+  const project = {
+    id: "P",
+    name: "Agent 工程实战 · 55 天",
+    startDate: "2027-01-01",
+    targetDate: "2027-03-18",
+  };
+  const f = courseFixture([{ ...studyIssue, project }]);
+  const body = {
+    key: studyIssue.identifier,
+    updatedAt: studyIssue.updatedAt,
+    align: "dates",
+  };
+  const call = async (env, op, vars) => {
+    if (op !== "projectDates") return f.call(env, op, vars);
+    assert.deepEqual(vars, {
+      id: "P",
+      input: { startDate: "2027-01-04", targetDate: "2027-03-19" },
+    });
+    return { result: { success: true, project: { id: "P", ...vars.input } } };
+  };
+  await assert.rejects(change(f.env, body, false, call), Invalid);
+  await change(f.env, body, true, call);
+  project.startDate = "2027-01-02";
   await assert.rejects(change(f.env, body, true, call), Conflict);
 });

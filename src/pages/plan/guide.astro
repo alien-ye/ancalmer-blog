@@ -1,4 +1,5 @@
 ---
+import { lessonDate } from "../../lib/study-calendar.mjs";
 import Layout from "../../layouts/Layout.astro";
 import AgentLesson from "../../components/AgentLesson.astro";
 import { lessons } from "../../lib/agent-lessons.json";
@@ -26,7 +27,8 @@ const weeks = lessons.filter((l) => l.day === 1);
     {lessons.map((l) => (
       <article id={l.key}>
         <small>
-          第 {l.week} 周 · 第 {l.day} 天 / {l.topic}
+          {lessonDate(l.week, l.day)} · 第 {l.week} 周 · 第 {l.day} 天 /{" "}
+          {l.topic}
         </small>
         <h2>{l.title}</h2>
         <AgentLesson lesson={l} />
