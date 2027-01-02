@@ -567,3 +567,176 @@
     padding-inline: 5px;
   }
 }
+
+#plan .planner {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+#plan .month {
+  position: sticky;
+  top: 16px;
+  background: #fffefa;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  font-variant-numeric: tabular-nums;
+}
+#plan .month-head,
+#plan .legend,
+#plan .month-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#plan .month-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+#plan .month-head button {
+  font: 24px/1 var(--sans);
+  width: 40px;
+}
+#plan .month button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+#plan .dates {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  text-align: center;
+  align-items: center;
+  gap: 5px 2px;
+  margin: 16px 0;
+}
+#plan .dates small {
+  padding-bottom: 5px;
+}
+#plan .dates span {
+  color: #777b73;
+  font-size: 14px;
+}
+#plan .dates button {
+  padding: 0;
+  border: 0;
+  font-weight: 600;
+}
+#plan .dates .week {
+  color: #43624f;
+  background: #eff1eb;
+  font-size: 12px;
+}
+#plan .dates .date {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 3px;
+  font-size: 15px;
+}
+#plan .dates .date:after,
+#plan .legend span:before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #858c80;
+}
+#plan .dates .doing:after,
+#plan .legend .doing:before {
+  background: #bd532f;
+  border-radius: 1px;
+}
+#plan .dates .done:after,
+#plan .legend .done:before {
+  width: 8px;
+  height: 4px;
+  border: solid #277454;
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+  border-radius: 0;
+  background: none;
+}
+#plan .month button:enabled:hover {
+  background: #eef1e8;
+}
+#plan .dates [aria-current] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+#plan .month button[aria-pressed="true"] {
+  color: white;
+  background: var(--ink);
+}
+#plan .dates .date[aria-pressed="true"]:after {
+  background: #ffe8ac;
+}
+#plan .month button:focus-visible {
+  outline: 2px solid #a54228;
+  outline-offset: 1px;
+}
+#plan .legend {
+  justify-content: center;
+  gap: 18px;
+  font-size: 12px;
+  color: #555f55;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+#plan .legend span:before {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+#plan .month-actions button {
+  flex: 1;
+}
+#plan.dashboard .agenda .study-week:first-child {
+  margin-top: 0;
+}
+#plan.dashboard .agenda .study-day {
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+}
+#plan .agenda {
+  min-width: 0;
+  scroll-margin: 16px;
+}
+#plan .agenda .daily-guide[open] {
+  overflow-wrap: anywhere;
+}
+#plan .agenda pre {
+  white-space: pre-wrap;
+}
+@media (max-width: 860px) {
+  #plan .planner {
+    display: block;
+  }
+  #plan .month {
+    position: static;
+    margin-bottom: 16px;
+    padding: 12px;
+  }
+  #plan .dates {
+    gap: 3px 1px;
+  }
+  #plan .dates .week {
+    font-size: 11px;
+  }
+}
+@media (max-height: 535px) {
+  #plan .month {
+    position: static;
+  }
+}
+#plan .back-month {
+  display: none;
+}
+@media (max-width: 860px) {
+  #plan .back-month {
+    display: block;
+    margin-bottom: 10px;
+  }
+  #plan .month {
+    scroll-margin: 12px;
+  }
+}
