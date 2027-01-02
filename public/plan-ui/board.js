@@ -373,6 +373,149 @@
     panel.append(focus, stats);
     return panel;
   }
+  let month = "";
+  function monthPanel(tasks) {
+    const byDate = new Map(tasks.map((t) => [t.dueDate, t]));
+    const months = [...new Set(tasks.map((t) => t.dueDate.slice(0, 7)))];
+    if (!months.includes(month))
+      month = months.includes(today().slice(0, 7))
+        ? today().slice(0, 7)
+        : months[0];
+    const index = months.indexOf(month);
+    const panel = node("section", "", "month");
+    const header = node("div", "", "month-head");
+    const [year, m] = month.split("-").map(Number);
+    const title = node("h2", year + " 年 " + m + " 月");
+    title.setAttribute("aria-live", "polite");
+    function refresh(selector) {
+      draw();
+      const el = root.querySelector(selector);
+      el.focus({ preventScroll: true });
+      const agenda = root.querySelector(".agenda");
+      if (
+        matchMedia("(max-width: 860px)").matches &&
+        selectedWeek &&
+        selectedWeek !== "*"
+      ) {
+        agenda.focus({ preventScroll: true });
+        agenda.scrollIntoView({ block: "start" });
+      } else if (agenda.getBoundingClientRect().top < 0)
+        agenda.scrollIntoView({ block: "start" });
+    }
+    function arrow(delta) {
+      const b = button(delta < 0 ? "‹" : "›", () => {
+        month = months[index + delta];
+        selectedWeek = selectedDay = "";
+        refresh(
+          months[index + 2 * delta]
+            ? delta > 0
+              ? ".month-head button:last-child"
+              : ".month-head button:first-child"
+            : ".month-head button:not(:disabled)",
+        );
+      });
+      b.disabled = !months[index + delta];
+      b.setAttribute("aria-label", delta < 0 ? "上个月" : "下个月");
+      return b;
+    }
+    header.append(arrow(-1), title, arrow(1));
+    const grid = node("div", "", "dates");
+    grid.setAttribute("role", "group");
+    grid.setAttribute(
+      "aria-label",
+      title.textContent + "，方向键移动，回车选择课程",
+    );
+    for (const label of ["周", "一", "二", "三", "四", "五", "六", "日"])
+      grid.append(node("small", label));
+    const offset = (new Date(Date.UTC(year, m - 1, 1)).getUTCDay() + 6) % 7;
+    const length = new Date(Date.UTC(year, m, 0)).getUTCDate();
+    const iso = (d) => month + "-" + String(d).padStart(2, "0");
+    const focusDate =
+      selectedDay ||
+      (byDate.has(today()) && today().startsWith(month)
+        ? today()
+        : tasks.find((t) => t.dueDate.startsWith(month)).dueDate);
+    for (let start = 1 - offset; start <= length; start += 7) {
+      const days = Array.from({ length: 7 }, (_, i) => start + i);
+      const first = days.map((d) => byDate.get(iso(d))).find(Boolean);
+      if (first) {
+        const { week, topic } = study(first);
+        const w = button("W" + String(week).padStart(2, "0"), () => {
+          selectedWeek = week;
+          selectedDay = "";
+          refresh(".dates .week[aria-pressed=true]");
+        });
+        w.className = "week";
+        w.setAttribute("aria-label", "第 " + week + " 周 · " + topic);
+        w.setAttribute(
+          "aria-pressed",
+          String(week === selectedWeek && !selectedDay),
+        );
+        grid.append(w);
+      } else grid.append(node("span"));
+      for (const d of days) {
+        const key = iso(d),
+          t = byDate.get(key);
+        if (!t) {
+          grid.append(node("span", d > 0 && d <= length ? String(d) : ""));
+          continue;
+        }
+        const b = button(String(d), () => {
+          selectedDay = key;
+          selectedWeek = study(t).week;
+          refresh(".dates .date[aria-pressed=true]");
+        });
+        b.className = "date " + lane(t);
+        b.dataset.date = key;
+        b.tabIndex = key === focusDate ? 0 : -1;
+        if (key === today()) b.setAttribute("aria-current", "date");
+        b.setAttribute("aria-pressed", String(key === selectedDay));
+        b.setAttribute(
+          "aria-label",
+          key + " · " + study(t).topic + " · " + lanes[lane(t)],
+        );
+        b.onkeydown = (e) => {
+          const moves = {
+            ArrowLeft: -1,
+            ArrowRight: 1,
+            ArrowUp: -7,
+            ArrowDown: 7,
+          };
+          const step = moves[e.key];
+          if (!step) return;
+          e.preventDefault();
+          for (let j = d + step; j >= 1 && j <= length; j += step) {
+            const next = grid.querySelector('[data-date="' + iso(j) + '"]');
+            if (next) {
+              b.tabIndex = -1;
+              next.tabIndex = 0;
+              next.focus();
+              break;
+            }
+          }
+        };
+        grid.append(b);
+      }
+    }
+    const legend = node("div", "", "legend");
+    for (const id of ["todo", "doing", "done"])
+      legend.append(node("span", lanes[id], id));
+    const actions = node("div", "", "month-actions");
+    for (const [label, all] of [
+      ["整月课程", false],
+      ["全部课程", true],
+    ]) {
+      const b = button(label, () => {
+        selectedDay = "";
+        selectedWeek = all ? "*" : "";
+        refresh(".month-actions [aria-pressed=true]");
+      });
+      b.setAttribute("aria-pressed", String(selectedWeek === (all ? "*" : "")));
+      actions.append(b);
+    }
+    panel.append(header, grid, legend, actions);
+    return panel;
+  }
   function calendar(tasks) {
     const weeks = new Map();
     for (const t of tasks) {
@@ -380,50 +523,67 @@
       if (!weeks.has(week)) weeks.set(week, []);
       weeks.get(week).push(t);
     }
-    const controls = node("div", "", "due-filter");
-    const weekSelect = select({ "": "全部周" }, "", "选择学习周");
-    for (const w of weeks.keys())
-      weekSelect.add(new Option("第 " + Number(w) + " 周", w));
-    weekSelect.value = selectedWeek;
-    const daySelect = select(
-      {
-        "": "全部日期",
-        ...Object.fromEntries(
-          tasks
-            .filter((t) => !selectedWeek || study(t).week === selectedWeek)
-            .map((t) => [t.dueDate, t.dueDate]),
-        ),
-      },
-      selectedDay,
-      "选择学习日期",
-    );
-    weekSelect.onchange = () => {
-      selectedWeek = weekSelect.value;
-      selectedDay = "";
-      draw();
-    };
-    daySelect.onchange = () => {
-      selectedDay = daySelect.value;
-      draw();
-    };
-    controls.append(
-      weekSelect,
-      daySelect,
-      button("显示全部", () => {
-        selectedWeek = selectedDay = "";
+    let agenda = root;
+    if (!edit) {
+      const layout = node("div", "", "planner");
+      agenda = node("div", "", "agenda");
+      agenda.tabIndex = -1;
+      if (selectedWeek && selectedWeek !== "*") {
+        const back = button("↑ 返回月历", () => {
+          root
+            .querySelector(".dates [aria-pressed=true]")
+            .focus({ preventScroll: true });
+          root.querySelector(".month").scrollIntoView({ block: "start" });
+        });
+        back.className = "back-month";
+        agenda.append(back);
+      }
+      layout.append(monthPanel(tasks), agenda);
+      root.append(layout);
+    } else {
+      const controls = node("div", "", "due-filter");
+      const weekSelect = select({ "": "全部周" }, "", "选择学习周");
+      for (const w of weeks.keys())
+        weekSelect.add(new Option("第 " + Number(w) + " 周", w));
+      weekSelect.value = selectedWeek;
+      const daySelect = select(
+        {
+          "": "全部日期",
+          ...Object.fromEntries(
+            tasks
+              .filter((t) => !selectedWeek || study(t).week === selectedWeek)
+              .map((t) => [t.dueDate, t.dueDate]),
+          ),
+        },
+        selectedDay,
+        "选择学习日期",
+      );
+      weekSelect.onchange = () => {
+        selectedWeek = weekSelect.value;
+        selectedDay = "";
         draw();
-      }),
-    );
-    if (edit)
+      };
+      daySelect.onchange = () => {
+        selectedDay = daySelect.value;
+        draw();
+      };
+      controls.append(
+        weekSelect,
+        daySelect,
+        button("显示全部", () => {
+          selectedWeek = selectedDay = "";
+          draw();
+        }),
+      );
       root.append(controls, progressFor("全部 " + weeks.size + " 周", tasks));
-    else {
-      controls.prepend(node("strong", "课程目录 · " + weeks.size + " 周"));
-      root.append(controls);
     }
     for (const [week, days] of weeks) {
-      if (selectedWeek && selectedWeek !== week) continue;
-      const shown = days.filter(
-        (t) => !selectedDay || t.dueDate === selectedDay,
+      if (selectedWeek && selectedWeek !== "*" && selectedWeek !== week)
+        continue;
+      const shown = days.filter((t) =>
+        selectedDay
+          ? t.dueDate === selectedDay
+          : edit || selectedWeek || t.dueDate.startsWith(month),
       );
       if (!shown.length) continue;
       const section = node("section", "", "study-week");
@@ -432,7 +592,7 @@
         node("small", days[0].dueDate + " 至 " + days.at(-1).dueDate),
       );
       section.append(progressFor("第 " + week + " 周", days));
-      if (selectedDay) section.append(progressFor(selectedDay, shown));
+      if (edit && selectedDay) section.append(progressFor(selectedDay, shown));
       for (const task of shown) {
         const { day } = study(task);
         const item = card(task, true, !!selectedDay);
@@ -448,7 +608,7 @@
         item.prepend(stamp);
         section.append(item);
       }
-      root.append(section);
+      agenda.append(section);
     }
   }
   function draw() {
@@ -458,7 +618,10 @@
       .filter(study)
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 
-    if (!schedule.some((t) => study(t).week === selectedWeek))
+    if (
+      selectedWeek !== "*" &&
+      !schedule.some((t) => study(t).week === selectedWeek)
+    )
       selectedWeek = "";
     if (
       !schedule.some(
