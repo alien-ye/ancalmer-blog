@@ -700,3 +700,35 @@ test("project date migration is scoped and does not overwrite unrelated dates", 
   project.startDate = "2027-01-02";
   await assert.rejects(change(f.env, body, true, call), Conflict);
 });
+
+test("study pages share the dashboard and dated guide navigation", async () => {
+  const f = fixture();
+  const editor = await (await f.run(req("/", owner))).text();
+  const publicPage = await readFile("dist/plan/index.html", "utf8");
+  const guide = await readFile("dist/plan/guide/index.html", "utf8");
+  for (const page of [editor, publicPage])
+    assert.match(page, /id="plan" class="dashboard"/);
+  for (const page of [publicPage, guide])
+    assert.match(page, /href="\/plan-ui\/board.css"/);
+  const { lessons } = JSON.parse(
+    await readFile("src/lib/agent-lessons.json", "utf8"),
+  );
+  const { lessonDate } = await import("../src/lib/study-calendar.mjs");
+  const articles = Array.from(
+    guide.matchAll(/<article id="(ANC-\d+)"[^>]*>([\s\S]*?)<\/article>/g),
+  );
+  assert.equal(articles.length, lessons.length);
+  for (const [i, l] of lessons.entries()) {
+    const [_, key, html] = articles[i];
+    assert.equal(key, l.key);
+    assert.ok(html.includes(lessonDate(l.week, l.day)));
+    assert.ok(
+      guide.includes(
+        'href="#' + key + '" aria-label="' + lessonDate(l.week, l.day),
+      ),
+    );
+    if (i) assert.ok(html.includes('href="#' + lessons[i - 1].key + '"'));
+    if (i + 1 < lessons.length)
+      assert.ok(html.includes('href="#' + lessons[i + 1].key + '"'));
+  }
+});

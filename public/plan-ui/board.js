@@ -4,6 +4,7 @@
     root.hasAttribute("data-edit") &&
     location.origin === "https://edit.ancalmer.com";
   const url = edit ? "/api" : "https://plan-data.ancalmer.com/board.json";
+  const guideUrl = edit ? "https://ancalmer.com/plan/guide/" : "/plan/guide/";
   const lanes = {
     todo: "待办",
     doing: "进行中",
@@ -197,8 +198,9 @@
     const k = kind(t);
     const lesson = lessonFor(t);
     const title = k > 0 ? t.title.slice(prefixes[k].length) : t.title;
-    const heading =
-      tab === 6 ? title.replace(/^Agent W\d+ D\d+ · .+?｜/u, "") : title;
+    const heading = lesson
+      ? title.replace(/^Agent W\d+ D\d+ · .+?｜/u, "")
+      : title;
     box.append(
       node(
         "small",
@@ -327,7 +329,7 @@
     const panel = node("section", "", "overview");
     const focus = node("div", "", "focus");
     const link = node("a");
-    link.href = "/plan/guide/";
+    link.href = guideUrl;
     if (next) {
       const { week, day, topic } = study(next);
       const label =
@@ -516,6 +518,21 @@
     panel.append(header, grid, legend, actions);
     return panel;
   }
+  function studyCard(task, canMove, expand) {
+    const { day } = study(task);
+    const item = card(task, canMove, expand);
+    const stamp = item.querySelector("time");
+    stamp.textContent =
+      dayLabel(task.dueDate) +
+      " 周" +
+      "日一二三四五六"[new Date(task.dueDate).getUTCDay()];
+    item.classList.add("study-day", lane(task));
+    if (task.dueDate === today()) item.classList.add("today");
+    item.querySelector("small").textContent =
+      "D" + day + " · " + task.key + " · " + lanes[lane(task)];
+    item.prepend(stamp);
+    return item;
+  }
   function calendar(tasks) {
     const weeks = new Map();
     for (const t of tasks) {
@@ -523,67 +540,28 @@
       if (!weeks.has(week)) weeks.set(week, []);
       weeks.get(week).push(t);
     }
-    let agenda = root;
-    if (!edit) {
-      const layout = node("div", "", "planner");
-      agenda = node("div", "", "agenda");
-      agenda.tabIndex = -1;
-      if (selectedWeek && selectedWeek !== "*") {
-        const back = button("↑ 返回月历", () => {
-          root
-            .querySelector(".dates [aria-pressed=true]")
-            .focus({ preventScroll: true });
-          root.querySelector(".month").scrollIntoView({ block: "start" });
-        });
-        back.className = "back-month";
-        agenda.append(back);
-      }
-      layout.append(monthPanel(tasks), agenda);
-      root.append(layout);
-    } else {
-      const controls = node("div", "", "due-filter");
-      const weekSelect = select({ "": "全部周" }, "", "选择学习周");
-      for (const w of weeks.keys())
-        weekSelect.add(new Option("第 " + Number(w) + " 周", w));
-      weekSelect.value = selectedWeek;
-      const daySelect = select(
-        {
-          "": "全部日期",
-          ...Object.fromEntries(
-            tasks
-              .filter((t) => !selectedWeek || study(t).week === selectedWeek)
-              .map((t) => [t.dueDate, t.dueDate]),
-          ),
-        },
-        selectedDay,
-        "选择学习日期",
-      );
-      weekSelect.onchange = () => {
-        selectedWeek = weekSelect.value;
-        selectedDay = "";
-        draw();
-      };
-      daySelect.onchange = () => {
-        selectedDay = daySelect.value;
-        draw();
-      };
-      controls.append(
-        weekSelect,
-        daySelect,
-        button("显示全部", () => {
-          selectedWeek = selectedDay = "";
-          draw();
-        }),
-      );
-      root.append(controls, progressFor("全部 " + weeks.size + " 周", tasks));
+    const layout = node("div", "", "planner");
+    const agenda = node("div", "", "agenda");
+    agenda.tabIndex = -1;
+    if (selectedWeek && selectedWeek !== "*") {
+      const back = button("↑ 返回月历", () => {
+        root
+          .querySelector(".dates [aria-pressed=true]")
+          .focus({ preventScroll: true });
+        root.querySelector(".month").scrollIntoView({ block: "start" });
+      });
+      back.className = "back-month";
+      agenda.append(back);
     }
+    layout.append(monthPanel(tasks), agenda);
+    root.append(layout);
     for (const [week, days] of weeks) {
       if (selectedWeek && selectedWeek !== "*" && selectedWeek !== week)
         continue;
       const shown = days.filter((t) =>
         selectedDay
           ? t.dueDate === selectedDay
-          : edit || selectedWeek || t.dueDate.startsWith(month),
+          : selectedWeek || t.dueDate.startsWith(month),
       );
       if (!shown.length) continue;
       const section = node("section", "", "study-week");
@@ -592,20 +570,9 @@
         node("small", days[0].dueDate + " 至 " + days.at(-1).dueDate),
       );
       section.append(progressFor("第 " + week + " 周", days));
-      if (edit && selectedDay) section.append(progressFor(selectedDay, shown));
+
       for (const task of shown) {
-        const { day } = study(task);
-        const item = card(task, true, !!selectedDay);
-        const stamp = item.querySelector("time");
-        stamp.textContent =
-          dayLabel(task.dueDate) +
-          " 周" +
-          "日一二三四五六"[new Date(task.dueDate).getUTCDay()];
-        item.classList.add("study-day", lane(task));
-        if (task.dueDate === today()) item.classList.add("today");
-        item.querySelector("small").textContent =
-          "D" + day + " · " + task.key + " · " + lanes[lane(task)];
-        item.prepend(stamp);
+        const item = studyCard(task, true, !!selectedDay);
         section.append(item);
       }
       agenda.append(section);
@@ -685,7 +652,7 @@
           ? "第 " + week.week + " 周 · " + week.topic
           : tab === 6
             ? "Agent 学习计划"
-            : !edit && tab !== 0
+            : tab !== 0
               ? tabs[tab]
               : edit
                 ? "编辑计划"
@@ -694,10 +661,10 @@
     );
     const right = node("div", "", "summary");
     if (edit) right.append(button("导入离线完成记录", importCompletions));
+    const guide = node("a", "完整讲义 ↗");
+    guide.href = guideUrl;
+    right.append(guide);
     if (!edit) {
-      const guide = node("a", "完整讲义 ↗");
-      guide.href = "/plan/guide/";
-      right.append(guide);
       const link = node("a", "编辑 ↗");
       link.href = "https://edit.ancalmer.com/";
       right.append(link);
@@ -722,7 +689,7 @@
       nav.append(b);
     });
     root.replaceChildren(top, nav, status);
-    if (!edit && tab === 6) root.append(overview(schedule));
+    if (tab === 6) root.append(overview(schedule));
     if (tab === 6) return calendar(schedule);
     if (!preview && edit && (tab === 1 || (c && [0, 3, 4].includes(tab))))
       root.append(compose());
@@ -739,7 +706,7 @@
         return;
       }
       if (dates.length) {
-        const choices = node("div", "", "due-filter");
+        const choices = node("div", "", "due-filter week-strip");
         choices.setAttribute("role", "group");
         choices.setAttribute("aria-label", "按截止日期筛选");
         for (const date of ["", ...dates]) {
@@ -751,14 +718,26 @@
               .focus({ preventScroll: true });
           });
           b.setAttribute("aria-pressed", String(date === dateFilter));
-          if (date) b.setAttribute("aria-label", date + " 截止");
+          if (date) {
+            const tasks = current.filter((t) => t.dueDate === date);
+            const weekday = "周" + "日一二三四五六"[new Date(date).getUTCDay()];
+            const label =
+              tasks.length === 1 ? lanes[lane(tasks[0])] : tasks.length + " 项";
+            b.replaceChildren(
+              node("small", weekday + " · " + label),
+              node("strong", dayLabel(date)),
+            );
+            if (date === today()) b.setAttribute("aria-current", "date");
+            b.setAttribute("aria-label", date + " " + weekday + " " + label);
+          }
           choices.append(b);
         }
         root.append(choices);
       }
       const row = progressFor(preview ? "第 1 周预览" : "本轮", current);
-      if (dateFilter) root.append(progressFor(dateFilter, active));
+
       const grid = node("div", "", "lanes");
+      if (edit) grid.classList.add("editable");
       for (const id of ["todo", "doing", "done"]) {
         const list = active.filter((t) => lane(t) === id),
           col = node("section", "", id);
@@ -766,8 +745,12 @@
         if (!edit && !list.length && active.length) continue;
         if (!list.length) col.append(node("p", "暂无任务", "empty"));
         for (const t of list)
-          col.append(card(t, !preview, active.length === 1));
-        if (edit && !preview) {
+          col.append(
+            study(t)
+              ? studyCard(t, true, active.length === 1)
+              : card(t, !preview, active.length === 1),
+          );
+        if (edit) {
           col.ondragover = (e) => {
             if (drag) e.preventDefault();
           };
@@ -820,7 +803,18 @@
       root.append(node("p", "暂无" + tabs[tab] + "记录。", "empty"));
     for (const [label, list] of grouped) {
       root.append(node("h2", label + " · " + list.length));
+      if (tab === 2 && list.every(study))
+        list.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
       for (const t of list) {
+        if (study(t)) {
+          const item = studyCard(t, false, false);
+          item
+            .querySelector("small")
+            .prepend("W" + String(study(t).week).padStart(2, "0") + " · ");
+          item.querySelector("small").append(" · " + groupName(t));
+          root.append(item);
+          continue;
+        }
         const el = card(t, tab === 1);
         if (tab === 2 || tab === 5)
           el.append(node("small", groupName(t) + " · " + lanes[lane(t)]));
