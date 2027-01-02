@@ -410,7 +410,19 @@
       selectedDay = "";
     if (tab === null || (tab === 6 && !schedule.length))
       tab = schedule.length ? 6 : 0;
-    const current = c ? tasks.filter((t) => t.cycle === c.number) : [];
+    const sprint = c ? tasks.filter((t) => t.cycle === c.number) : [];
+    const preview =
+      tab === 0 &&
+      !sprint.length &&
+      schedule.length > 0 &&
+      today() < schedule[0].dueDate;
+    const current = preview
+      ? schedule.filter((t) => study(t).week === study(schedule[0]).week)
+      : sprint;
+    const weekTasks = current
+      .filter(study)
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    const week = tab === 0 && weekTasks.length ? study(weekTasks[0]) : null;
     const dates = [
       ...new Set(current.map((t) => t.dueDate).filter(Boolean)),
     ].sort();
@@ -428,16 +440,32 @@
         "small",
         tab === 6
           ? schedule[0].dueDate + " — " + schedule.at(-1).dueDate
-          : c
-            ? "SPRINT  " +
-              String(c.number).padStart(2, "0") +
-              "    /    " +
-              time(c.startsAt) +
-              " – " +
-              time(Date.parse(c.endsAt) - 1)
-            : "ANCALMER   /   PLANS",
+          : week
+            ? (preview ? "开课预览 · " : "") +
+              weekTasks[0].dueDate +
+              " — " +
+              weekTasks.at(-1).dueDate +
+              " · Sprint " +
+              weekTasks[0].cycle
+            : c
+              ? "SPRINT  " +
+                String(c.number).padStart(2, "0") +
+                "    /    " +
+                time(c.startsAt) +
+                " – " +
+                time(Date.parse(c.endsAt) - 1)
+              : "ANCALMER   /   PLANS",
       ),
-      node("h1", tab === 6 ? "Agent 学习计划" : edit ? "编辑计划" : "近期计划"),
+      node(
+        "h1",
+        week
+          ? "第 " + week.week + " 周 · " + week.topic
+          : tab === 6
+            ? "Agent 学习计划"
+            : edit
+              ? "编辑计划"
+              : "近期计划",
+      ),
     );
     const right = node("div", "", "summary");
     if (edit) right.append(button("导入离线完成记录", importCompletions));
@@ -464,10 +492,10 @@
     });
     root.replaceChildren(top, nav, status);
     if (tab === 6) return calendar(schedule);
-    if (edit && (tab === 1 || (c && [0, 3, 4].includes(tab))))
+    if (!preview && edit && (tab === 1 || (c && [0, 3, 4].includes(tab))))
       root.append(compose());
     if (tab === 0) {
-      if (!c) {
+      if (!c && !preview) {
         root.append(
           node(
             "p",
@@ -496,7 +524,7 @@
         }
         root.append(choices);
       }
-      const row = progressFor("本轮", current);
+      const row = progressFor(preview ? "第 1 周预览" : "本轮", current);
       if (dateFilter) root.append(progressFor(dateFilter, active));
       const grid = node("div", "", "lanes");
       for (const id of ["todo", "doing", "done"]) {
@@ -504,8 +532,9 @@
           col = node("section", "", id);
         col.append(node("h2", lanes[id] + " · " + list.length));
         if (!list.length) col.append(node("p", "暂无任务", "empty"));
-        for (const t of list) col.append(card(t, true, active.length === 1));
-        if (edit) {
+        for (const t of list)
+          col.append(card(t, !preview, active.length === 1));
+        if (edit && !preview) {
           col.ondragover = (e) => {
             if (drag) e.preventDefault();
           };

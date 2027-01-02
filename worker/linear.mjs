@@ -1,5 +1,8 @@
+import { lessonDate, courseDates } from "../src/lib/study-calendar.mjs";
 import course from "../src/lib/agent-lessons.json" with { type: "json" };
-const lessons = new Set(course.lessons.map((l) => l.key));
+const lessons = new Map(
+  course.lessons.map((l) => [l.key, lessonDate(l.week, l.day)]),
+);
 const projectName = "Agent 工程实战 · 55 天";
 // The only Linear queries this service can perform. Never accept arbitrary GraphQL.
 export const queries = {
@@ -13,7 +16,7 @@ export const queries = {
         pageInfo { endCursor hasNextPage }
         nodes {
           id identifier title createdAt updatedAt dueDate assignee { id } state { type }
-          cycle { id number isFuture } project { name }
+          cycle { id number isFuture } project { id name startDate targetDate }
         }
       }
     }
@@ -23,6 +26,9 @@ export const queries = {
   }`,
   projects: `query Projects($team:String!) {
     team(id:$team){ id projects(first:50){pageInfo{hasNextPage} nodes{id name}} }
+  }`,
+  projectDates: `mutation CourseDates($id:String!, $input:ProjectUpdateInput!){
+    result:projectUpdate(id:$id,input:$input){success project{id startDate targetDate}}
   }`,
   projectCreate: `mutation CourseProject($input:ProjectCreateInput!){
     result:projectCreate(input:$input){success project{id}}
@@ -209,7 +215,9 @@ export async function change(env, body, bot, call = linear) {
     body.align !== undefined &&
     (!bot ||
       !body.key ||
-      !["project", "cycle", "window"].includes(body.align) ||
+      !["project", "cycle", "window", "calendar", "dates"].includes(
+        body.align,
+      ) ||
       Object.keys(body).length !== 3)
   )
     throw new Invalid();
@@ -267,7 +275,8 @@ export async function change(env, body, bot, call = linear) {
     ? { teamId: env.LINEAR_TEAM_ID, labelIds: [env.PUBLIC_LABEL_ID] }
     : {};
   if (body.align) {
-    if (!eligible(board, issue)) throw new Conflict();
+    if (!eligible(board, issue, body.align === "calendar"))
+      throw new Conflict();
     if (body.align === "window") {
       if (
         env.COURSE_SETUP !== "extend-12" ||
@@ -286,7 +295,36 @@ export async function change(env, body, bot, call = linear) {
         throw new Conflict();
       return issue.identifier;
     }
-    if (body.align === "project") {
+    if (body.align === "calendar" || body.align === "dates") {
+      const project = issue.project;
+      if (!project?.id || project.name !== projectName) throw new Conflict();
+      if (body.align === "dates") {
+        if (
+          project.startDate === courseDates.startDate &&
+          project.targetDate === courseDates.targetDate
+        )
+          return issue.identifier;
+        if (
+          project.startDate !== "2027-01-01" ||
+          project.targetDate !== "2027-03-18"
+        )
+          throw new Conflict();
+        const { result } = await call(env, "projectDates", {
+          id: project.id,
+          input: courseDates,
+        });
+        if (
+          !result?.success ||
+          result.project?.id !== project.id ||
+          result.project.startDate !== courseDates.startDate ||
+          result.project.targetDate !== courseDates.targetDate
+        )
+          throw new Conflict();
+        return issue.identifier;
+      }
+      input.dueDate = lessons.get(issue.identifier);
+      input.cycleId = await courseCycle(env, input.dueDate, call);
+    } else if (body.align === "project") {
       if (issue.project) throw new Conflict();
       input.projectId = await courseProject(env, call);
     } else {
@@ -341,14 +379,14 @@ export async function change(env, body, bot, call = linear) {
   return result.issue.identifier;
 }
 
-function eligible(board, issue) {
+function eligible(board, issue, migrate = false) {
   return (
     lessons.has(issue.identifier) &&
     !!board.owner &&
     issue.assignee?.id === board.owner &&
     ["started", "unstarted"].includes(issue.state.type) &&
-    issue.dueDate >= "2027-01-01" &&
-    issue.dueDate <= "2027-03-18"
+    issue.dueDate >= (migrate ? "2027-01-01" : courseDates.startDate) &&
+    issue.dueDate <= courseDates.targetDate
   );
 }
 async function courseProject(env, call) {
@@ -362,8 +400,7 @@ async function courseProject(env, call) {
     input: {
       teamIds: [team.id],
       name: projectName,
-      startDate: "2027-01-01",
-      targetDate: "2027-03-18",
+      ...courseDates,
     },
   });
   if (!result?.success || !result.project?.id) throw new Conflict();
