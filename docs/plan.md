@@ -18,7 +18,7 @@ pnpm exec wrangler whoami
 pnpm run plan:setup
 ```
 
-向导在本机读取凭据，查询目标团队和公开标签，确认后通过 Wrangler 上传 Worker Secrets。临时 JSON 放在仅当前用户可访问的临时目录中，正常退出时自动清理。密钥不经过 GitHub、GPT 或静态站点。不要在不受信任的电脑上运行。后续只更新 Worker 代码可用 `pnpm exec wrangler deploy`。仅发布博客不会更新 Worker。
+向导在本机读取凭据，查询目标团队和公开标签，确认后通过 Wrangler 上传 Worker Secrets。临时 JSON 放在仅当前用户可访问的临时目录中，正常退出时自动清理。密钥不经过 GitHub、GPT 或静态站点。不要在不受信任的电脑上运行。部署 Worker 前运行 `pnpm run build` 生成 dist/plan-ui 的讲义和脚本，再用 `pnpm exec wrangler deploy`。仅发布博客不会更新 Worker。
 
 ## 验收与使用
 
@@ -36,7 +36,7 @@ pnpm run plan:setup
 { "title": "验证理财日报的补报流程", "lane": "backlog" }
 ```
 
-更新时传回从 GET 读到的 key 和 updatedAt，可以只修改标题或状态。todo、doing、done 将任务排入当前周期，backlog 移出周期。bot 不允许取消、删除或管理配置。
+更新时传回从 GET 读到的 key 和 updatedAt。todo、doing、done 只修改状态，保留周期。明确需要移入当前周期时另传 `moveToCurrent: true`，backlog 移出周期。bot 不允许取消、删除或管理配置。
 
 ```json
 { "key": "ANC-12", "updatedAt": "2026-12-15T14:00:00.000Z", "lane": "doing" }
@@ -52,6 +52,12 @@ Linear 是原始数据源。网页的访问身份由 Cloudflare 管理，定时�
 
 ## 学习日历
 
-带截止日期且标题为 `Agent W01 D1 · 周主题｜当日任务` 形式的任务按学习周分组、按日期排序，默认展示在「完整计划」，不进入「待排期」。学习周可以跨越 Linear 自然周。保留「本轮计划」用于管理当前周期。
+在 `src/lib/agent-lessons.json` 中登记编号且带截止日期的任务按学习周分组、按日期排序，默认展示在「完整计划」，不进入「待排期」。学习周可以跨越 Linear 自然周。保留「本轮计划」用于管理当前周期。
 
 已有待排期或未开始任务可通过认证接口提交 `key`、`updatedAt` 和 `lane: "scheduled"`。服务端按已有截止日期在团队周期中匹配，使用 UTC+8 当日中午。若相应周期尚未创建，任务保持带截止日期的待办，周期留空。后续可用相同接口重新匹配。
+
+每小时检查课程期内已指派给本人的未完成任务。对缺少周期的任务，按日期匹配已存在的团队周期，每次最多补排五条，保留标题和状态。周期匹配在云端执行，不需要本机常开。
+
+首次整理时，认证 bot 可为课程内本人任务提交 key、updatedAt 和 `align`。值为 `project` 时复用或建立固定学习项目，值为 `cycle` 时按日期匹配已有周期，缺少时只接续已有七天周期。不会更换已有项目或周期。创建项目或周期需要 Linear 写入密钥具有相应权限。
+
+离线包读取公开进度。离线新增的完成记录可导出 JSON，在编辑页登录后选择「导入离线完成记录」，核对编号并确认。仅合并新增完成项，不上传笔记，不自动重开任务。

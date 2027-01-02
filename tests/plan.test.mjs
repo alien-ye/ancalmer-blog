@@ -5,6 +5,7 @@ import { generateKeyPair, SignJWT } from "jose";
 import { handle } from "../worker/index.mjs";
 import {
   loadBoard,
+  reconcile,
   change,
   Conflict,
   Invalid,
@@ -149,7 +150,7 @@ test("login requires a valid signed token with the expected audience, expiry and
   await Promise.all(f.pending);
   assert.deepEqual(f.calls[1], {
     op: "update",
-    vars: { id: issue.id, input: { stateId: "completed", cycleId: "cycle" } },
+    vars: { id: issue.id, input: { stateId: "completed" } },
   });
   assert.ok(f.cache.get("current"));
 });
@@ -205,7 +206,10 @@ test("validate input and reject stale versions or missing cycle before mutation"
     Conflict,
   );
   f.team.activeCycle = null;
-  await assert.rejects(change(f.env, update, false, f.call), Invalid);
+  await assert.rejects(
+    change(f.env, { ...update, moveToCurrent: true }, false, f.call),
+    Invalid,
+  );
   assert.ok(f.calls.every((c) => c.op === "board"));
 });
 test("handle paginated data, filter canceled entries and preserve last good KV on failed refresh", async () => {
@@ -327,6 +331,7 @@ test("schedule existing tasks in the active cycle using only the key owner's acc
       ...update,
       lane: "todo",
       assignToMe: true,
+      moveToCurrent: true,
       dueDate: "2026-12-17",
     }),
   );
@@ -477,4 +482,136 @@ test("experiment matrix covers 9 conditions with five trials each", async () => 
   assert.equal(rows.length, 45);
   assert.equal(new Set(rows).size, 45);
   for (const row of rows) assert.equal(row.split(",").length, 13);
+});
+
+test("status changes never reparent future, historical, or unscheduled work", async () => {
+  for (const cycle of [null, { number: 8, isFuture: true }, { number: 0 }]) {
+    for (const lane of ["todo", "doing", "done"]) {
+      const f = fixture();
+      f.team.issues.nodes = [{ ...issue, cycle }];
+      f.team.activeCycle = null;
+      await change(f.env, { ...update, lane }, true, f.call);
+      assert.deepEqual(Object.keys(f.calls.at(-1).vars.input), ["stateId"]);
+    }
+  }
+});
+test("editor and public pages share all lesson cards, including downloads", async () => {
+  const f = fixture();
+  f.env.ASSETS = {
+    fetch: async (req) => {
+      assert.equal(new URL(req.url).pathname, "/lessons/");
+      return new Response(
+        await readFile("dist/plan-ui/lessons/index.html", "utf8"),
+      );
+    },
+  };
+  const html = await (await f.run(req("/", owner))).text();
+  const live = await readFile("dist/plan/index.html", "utf8");
+  const ids = (s) => [...s.matchAll(/id="lesson-(ANC-\d+)"/g)].map((x) => x[1]);
+  assert.equal(ids(html).length, 55);
+  assert.deepEqual(ids(html), ids(live));
+  assert.ok(html.includes('href="https://ancalmer.com/plan/tokens.py"'));
+  assert.equal((await f.run(req("/"))).status, 403);
+});
+test("public offline progress reads require no editor permissions", async () => {
+  const f = fixture();
+  await publish(f.env, f.call);
+  const res = await f.run(
+    req(pub + "/board.json", undefined, undefined, "null"),
+  );
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), "null");
+  assert.doesNotMatch(await res.text(), /assignment|private-owner/);
+});
+const studyIssue = {
+  ...issue,
+  identifier: "ANC-58",
+  assignee: { id: "private-owner" },
+  title: "新标题",
+  dueDate: "2027-01-04",
+  state: { type: "unstarted" },
+  cycle: null,
+  project: null,
+};
+const week = {
+  id: "next",
+  startsAt: "2027-01-03T16:00:00Z",
+  endsAt: "2027-01-10T16:00:00Z",
+};
+function courseFixture(nodes = [studyIssue]) {
+  const f = fixture();
+  f.team.issues.nodes = nodes;
+  const call = async (env, op, vars) => {
+    if (op === "cycles")
+      return { team: { id: "team", cycles: { nodes: [week] } } };
+    if (op === "projects")
+      return {
+        team: {
+          id: "team",
+          projects: { nodes: [], pageInfo: { hasNextPage: false } },
+        },
+      };
+    if (op === "cycleCreate" || op === "projectCreate") {
+      f.calls.push({ op, vars });
+      return {
+        result: {
+          success: true,
+          cycle: { id: "created" },
+          project: { id: "course" },
+        },
+      };
+    }
+    return f.call(env, op, vars);
+  };
+  return { ...f, call };
+}
+test("hourly reconciliation covers renamed lessons without touching unrelated work", async () => {
+  const f = courseFixture([
+    studyIssue,
+    issue,
+    { ...studyIssue, assignee: null },
+    { ...studyIssue, cycle: week },
+    { ...studyIssue, state: { type: "completed" } },
+    { ...studyIssue, dueDate: "2027-03-19" },
+  ]);
+  await reconcile(f.env, f.call);
+  assert.deepEqual(
+    f.calls.filter((c) => c.op === "update").map((c) => c.vars.input),
+    [{ cycleId: "next" }],
+  );
+});
+test("enrollment is restricted to authenticated bot, owner, and course identifiers", async () => {
+  const body = { key: "ANC-58", updatedAt: issue.updatedAt, align: "project" };
+  const f = courseFixture();
+  for (const data of [
+    { ...body, title: "other" },
+    { ...body, align: "other" },
+  ])
+    await assert.rejects(change(f.env, data, true, f.call), Invalid);
+  await assert.rejects(change(f.env, body, false, f.call), Invalid);
+  await assert.rejects(
+    change(f.env, { ...body, key: "A-1" }, true, fixture().call),
+    Conflict,
+  );
+  await change(f.env, body, true, f.call);
+  assert.deepEqual(f.calls.at(-1).vars.input, { projectId: "course" });
+});
+test("explicit scheduling reuses matching weeks and creates only contiguous missing weeks", async () => {
+  const body = { key: "ANC-58", updatedAt: issue.updatedAt, align: "cycle" };
+  for (const dueDate of ["2027-01-04", "2027-01-11", "2027-01-18"]) {
+    const f = courseFixture([{ ...studyIssue, dueDate }]);
+    if (dueDate === "2027-01-18") {
+      await assert.rejects(change(f.env, body, true, f.call), Conflict);
+      continue;
+    }
+    await change(f.env, body, true, f.call);
+    assert.equal(
+      f.calls.at(-1).vars.input.cycleId,
+      dueDate === "2027-01-04" ? "next" : "created",
+    );
+    if (dueDate === "2027-01-11")
+      assert.equal(
+        Date.parse(f.calls.at(-2).vars.input.startsAt),
+        Date.parse(week.endsAt),
+      );
+  }
 });

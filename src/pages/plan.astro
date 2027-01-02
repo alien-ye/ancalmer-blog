@@ -1,6 +1,5 @@
 ---
-import AgentLesson from "../components/AgentLesson.astro";
-import { lessons } from "../lib/agent-lessons.json";
+import PlanTemplates from "../components/PlanTemplates.astro";
 import Layout from "../layouts/Layout.astro";
 ---
 
@@ -12,15 +11,7 @@ import Layout from "../layouts/Layout.astro";
   <p class="guide-link">
     <a href="/plan/guide/">阅读完整讲义 · 11 周 / 55 天 ↗</a>
   </p>
-  {lessons.map((lesson) => (
-    <template id={"lesson-" + lesson.key}>
-      <details class="daily-guide">
-        <summary>学习讲义 · {lesson.title}</summary>
-        <AgentLesson lesson={lesson} />
-        <a href={"/plan/guide/#" + lesson.key}>在全文中阅读 →</a>
-      </details>
-    </template>
-  ))}
+  <PlanTemplates />
   <section id="plan">
     <h1>计划</h1>
     <p>正在读取公开计划…</p>

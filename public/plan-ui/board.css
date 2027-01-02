@@ -300,3 +300,23 @@
   font-size: 14px;
   color: var(--accent);
 }
+.plan-editor .lesson {
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+.plan-editor .lesson pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.plan-editor .lesson a {
+  margin-right: 0.75rem;
+  text-decoration: underline;
+}
+.plan-editor .lesson aside {
+  background: var(--paper);
+  padding: 12px;
+}
+#plan .study-week .progress {
+  margin: 10px 0;
+  font-size: 14px;
+}

@@ -33,7 +33,9 @@
       ...(clock ? { hour: "2-digit", minute: "2-digit" } : {}),
     }).format(new Date(date));
   const kind = (t) =>
-    prefixes.findIndex((p, i) => i > 0 && t.title.startsWith(p));
+    lessonFor(t)
+      ? -1
+      : prefixes.findIndex((p, i) => i > 0 && t.title.startsWith(p));
   let board,
     tab = null,
     selectedWeek = "",
@@ -119,12 +121,58 @@
         return;
       }
       await load(true);
+      return true;
     } catch {
       status.textContent = "未确认保存结果，请刷新核对后再操作。";
     } finally {
       busy = false;
       root.removeAttribute("aria-busy");
     }
+  }
+  function importCompletions() {
+    const file = node("input");
+    file.type = "file";
+    file.accept = ".json";
+    file.onchange = async () => {
+      try {
+        const source = file.files[0];
+        if (!source || source.size > 32768) throw new Error();
+        const payload = JSON.parse(await source.text());
+        if (
+          payload.format !== "agent-completions-v1" ||
+          !Array.isArray(payload.done)
+        )
+          throw new Error();
+        const keys = board.items
+          .filter(
+            (t) =>
+              study(t) &&
+              t.state !== "completed" &&
+              payload.done.includes(t.key),
+          )
+          .map((t) => t.key);
+        if (!keys.length) {
+          status.textContent = "没有新增完成记录。";
+          return;
+        }
+        if (
+          !confirm("将以下任务标记为完成，保留原周期和日期：" + keys.join("、"))
+        )
+          return;
+        for (const key of keys) {
+          const item = board.items.find((t) => t.key === key);
+          if (!item || !study(item)) break;
+          if (
+            item.state !== "completed" &&
+            !(await modify(item, { lane: "done" }))
+          )
+            return;
+        }
+      } catch {
+        status.textContent = "离线文件无效，请重新导出。";
+      }
+    };
+    file.click();
   }
   const modify = (t, update) =>
     send({ key: t.key, updatedAt: t.updatedAt, ...update });
@@ -147,9 +195,10 @@
   function card(t, canMove, expandLesson = false) {
     const box = node("article");
     const k = kind(t);
-    const lesson = study(t) && document.getElementById("lesson-" + t.key);
+    const lesson = lessonFor(t);
     const title = k > 0 ? t.title.slice(prefixes[k].length) : t.title;
-    const heading = tab === 6 ? study(t)[4] : title;
+    const heading =
+      tab === 6 ? title.replace(/^Agent W\d+ D\d+ · .+?｜/u, "") : title;
     box.append(
       node(
         "small",
@@ -187,7 +236,12 @@
           const next = s.value;
           s.value =
             !study(t) && (t.cycle == null || t.upcoming) ? "backlog" : lane(t);
-          modify(t, { lane: next });
+          modify(t, {
+            lane: next,
+            ...(!lesson && (!t.cycle || t.upcoming) && next !== "backlog"
+              ? { moveToCurrent: true }
+              : {}),
+          });
         };
         tools.append(s);
         box.draggable = true;
@@ -242,14 +296,32 @@
     };
     return form;
   }
-  const weekPattern = /^Agent W(\d+) D(\d+) · (.+?)｜(.+)$/u;
+  function lessonFor(t) {
+    return document.getElementById("lesson-" + t.key);
+  }
   function study(t) {
-    return t.dueDate && weekPattern.exec(t.title);
+    const template = lessonFor(t);
+    return t.dueDate && template ? template.dataset : null;
+  }
+  function progressFor(label, items) {
+    const row = node("div", "", "progress");
+    const meter = node("progress");
+    meter.max = items.length || 1;
+    meter.value = items.filter((t) => lane(t) === "done").length;
+    meter.setAttribute("aria-label", label + "完成进度");
+    row.append(
+      node(
+        "span",
+        label + " · 已完成 " + meter.value + " / " + items.length + " 项",
+      ),
+      meter,
+    );
+    return row;
   }
   function calendar(tasks) {
     const weeks = new Map();
     for (const t of tasks) {
-      const week = study(t)[1];
+      const week = study(t).week;
       if (!weeks.has(week)) weeks.set(week, []);
       weeks.get(week).push(t);
     }
@@ -263,7 +335,7 @@
         "": "全部日期",
         ...Object.fromEntries(
           tasks
-            .filter((t) => !selectedWeek || study(t)[1] === selectedWeek)
+            .filter((t) => !selectedWeek || study(t).week === selectedWeek)
             .map((t) => [t.dueDate, t.dueDate]),
         ),
       },
@@ -287,25 +359,7 @@
         draw();
       }),
     );
-    const progress = node("div", "", "progress");
-    const meter = node("progress");
-    meter.max = tasks.length;
-    meter.value = tasks.filter((t) => lane(t) === "done").length;
-    meter.setAttribute("aria-label", "学习总进度");
-    progress.append(
-      node(
-        "span",
-        "共 " +
-          weeks.size +
-          " 周 · 已完成 " +
-          meter.value +
-          " / " +
-          tasks.length +
-          " 项",
-      ),
-      meter,
-    );
-    root.append(controls, progress);
+    root.append(controls, progressFor("全部 " + weeks.size + " 周", tasks));
     for (const [week, days] of weeks) {
       if (selectedWeek && selectedWeek !== week) continue;
       const shown = days.filter(
@@ -314,11 +368,13 @@
       if (!shown.length) continue;
       const section = node("section", "", "study-week");
       section.append(
-        node("h2", "第 " + Number(week) + " 周 · " + study(days[0])[3]),
+        node("h2", "第 " + Number(week) + " 周 · " + study(days[0]).topic),
         node("small", days[0].dueDate + " 至 " + days.at(-1).dueDate),
       );
+      section.append(progressFor("第 " + week + " 周", days));
+      if (selectedDay) section.append(progressFor(selectedDay, shown));
       for (const task of shown) {
-        const [, , day] = study(task);
+        const { day } = study(task);
         const item = card(task, true, !!selectedDay);
         const stamp = item.querySelector("time");
         stamp.textContent =
@@ -341,8 +397,17 @@
     const schedule = tasks
       .filter(study)
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-    if (!schedule.some((t) => t.dueDate === selectedDay)) selectedDay = "";
-    if (!schedule.some((t) => study(t)[1] === selectedWeek)) selectedWeek = "";
+
+    if (!schedule.some((t) => study(t).week === selectedWeek))
+      selectedWeek = "";
+    if (
+      !schedule.some(
+        (t) =>
+          t.dueDate === selectedDay &&
+          (!selectedWeek || study(t).week === selectedWeek),
+      )
+    )
+      selectedDay = "";
     if (tab === null || (tab === 6 && !schedule.length))
       tab = schedule.length ? 6 : 0;
     const current = c ? tasks.filter((t) => t.cycle === c.number) : [];
@@ -355,7 +420,7 @@
       : current.sort((a, b) =>
           (a.dueDate ?? "9999-99-99").localeCompare(b.dueDate ?? "9999-99-99"),
         );
-    const done = active.filter((t) => lane(t) === "done").length;
+
     const top = node("div", "", "top"),
       intro = node("div");
     intro.append(
@@ -375,6 +440,7 @@
       node("h1", tab === 6 ? "Agent 学习计划" : edit ? "编辑计划" : "近期计划"),
     );
     const right = node("div", "", "summary");
+    if (edit) right.append(button("导入离线完成记录", importCompletions));
     if (!edit) {
       const link = node("a", "编辑 ↗");
       link.href = "https://edit.ancalmer.com/";
@@ -430,15 +496,8 @@
         }
         root.append(choices);
       }
-      const row = node("div", "", "progress"),
-        meter = node("progress");
-      meter.max = active.length || 1;
-      meter.value = done;
-      meter.setAttribute("aria-label", "任务完成进度");
-      row.append(
-        node("span", "已完成 " + done + " / " + active.length + " 项"),
-        meter,
-      );
+      const row = progressFor("本轮", current);
+      if (dateFilter) root.append(progressFor(dateFilter, active));
       const grid = node("div", "", "lanes");
       for (const id of ["todo", "doing", "done"]) {
         const list = active.filter((t) => lane(t) === id),
@@ -482,7 +541,8 @@
     for (const t of items) {
       const label =
         tab === 2
-          ? t.project || "未归入项目"
+          ? t.project ||
+            (lessonFor(t) ? "Agent 工程实战 · 55 天" : "未归入项目")
           : tab === 1
             ? t.upcoming
               ? groupName(t)
