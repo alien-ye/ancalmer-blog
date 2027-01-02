@@ -15,6 +15,9 @@ export const queries = {
       }
     }
   }`,
+  cycles: `query Schedule($team:String!) {
+    team(id:$team) { id cycles(first:50) { nodes { id startsAt endsAt } } }
+  }`,
   create: `mutation Create($input:IssueCreateInput!) {
     result:issueCreate(input:$input){success issue {identifier}}
   }`,
@@ -53,7 +56,9 @@ function failureCode(status, errors) {
 
 export async function linear(env, operation, variables) {
   const key =
-    operation === "board" ? env.LINEAR_READ_KEY : env.LINEAR_WRITE_KEY;
+    operation === "board" || operation === "cycles"
+      ? env.LINEAR_READ_KEY
+      : env.LINEAR_WRITE_KEY;
   if (!key || !env.LINEAR_TEAM_ID || !env.PUBLIC_LABEL_ID)
     throw new LinearFailure("SETTINGS");
   const response = await fetch("https://api.linear.app/graphql", {
@@ -158,6 +163,7 @@ export async function cacheSnapshot(env, data) {
 const lanes = {
   backlog: "backlog",
   todo: "unstarted",
+  scheduled: "unstarted",
   doing: "started",
   done: "completed",
   cancel: "canceled",
@@ -243,7 +249,24 @@ export async function change(env, body, bot, call = linear) {
       .sort((a, b) => a.position - b.position)[0];
     if (!state) throw new Invalid();
     input.stateId = state.id;
-    if (body.lane === "backlog") input.cycleId = null;
+    if (body.lane === "scheduled") {
+      if (
+        create ||
+        !issue.dueDate ||
+        body.dueDate !== undefined ||
+        !["backlog", "unstarted"].includes(issue.state.type)
+      )
+        throw new Invalid();
+      const { team } = await call(env, "cycles", { team: env.LINEAR_TEAM_ID });
+      if (team?.id !== env.LINEAR_TEAM_ID) throw new Conflict();
+      // Use noon in the board's UTC+8 timezone. A later sprint may not exist yet.
+      const day = Date.parse(issue.dueDate + "T12:00:00+08:00");
+      if (!Number.isFinite(day)) throw new Invalid();
+      input.cycleId =
+        team.cycles.nodes.find(
+          (c) => Date.parse(c.startsAt) <= day && day < Date.parse(c.endsAt),
+        )?.id ?? null;
+    } else if (body.lane === "backlog") input.cycleId = null;
     else if (body.lane !== "cancel") {
       if (!board.cycle) throw new Invalid();
       input.cycleId = board.cycle.id;

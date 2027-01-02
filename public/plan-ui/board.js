@@ -35,7 +35,9 @@
   const kind = (t) =>
     prefixes.findIndex((p, i) => i > 0 && t.title.startsWith(p));
   let board,
-    tab = 0,
+    tab = null,
+    selectedWeek = "",
+    selectedDay = "",
     dateFilter = "",
     busy = false,
     drag;
@@ -167,13 +169,18 @@
       const tools = node("div", "", "tools");
       if (canMove) {
         const s = select(
-          board.cycle ? lanes : { backlog: lanes.backlog },
-          t.cycle == null || t.upcoming ? "backlog" : lane(t),
+          study(t)
+            ? { todo: "待办", doing: "进行中", done: "已完成" }
+            : board.cycle
+              ? lanes
+              : { backlog: lanes.backlog },
+          !study(t) && (t.cycle == null || t.upcoming) ? "backlog" : lane(t),
           "调整 " + t.key,
         );
         s.onchange = () => {
           const next = s.value;
-          s.value = t.cycle == null || t.upcoming ? "backlog" : lane(t);
+          s.value =
+            !study(t) && (t.cycle == null || t.upcoming) ? "backlog" : lane(t);
           modify(t, { lane: next });
         };
         tools.append(s);
@@ -223,9 +230,110 @@
     };
     return form;
   }
+  const weekPattern = /^Agent W(\d+) D(\d+) · (.+?)｜(.+)$/u;
+  function study(t) {
+    return t.dueDate && weekPattern.exec(t.title);
+  }
+  function calendar(tasks) {
+    const weeks = new Map();
+    for (const t of tasks) {
+      const week = study(t)[1];
+      if (!weeks.has(week)) weeks.set(week, []);
+      weeks.get(week).push(t);
+    }
+    const controls = node("div", "", "due-filter");
+    const weekSelect = select({ "": "全部周" }, "", "选择学习周");
+    for (const w of weeks.keys())
+      weekSelect.add(new Option("第 " + Number(w) + " 周", w));
+    weekSelect.value = selectedWeek;
+    const daySelect = select(
+      {
+        "": "全部日期",
+        ...Object.fromEntries(
+          tasks
+            .filter((t) => !selectedWeek || study(t)[1] === selectedWeek)
+            .map((t) => [t.dueDate, t.dueDate]),
+        ),
+      },
+      selectedDay,
+      "选择学习日期",
+    );
+    weekSelect.onchange = () => {
+      selectedWeek = weekSelect.value;
+      selectedDay = "";
+      draw();
+    };
+    daySelect.onchange = () => {
+      selectedDay = daySelect.value;
+      draw();
+    };
+    controls.append(
+      weekSelect,
+      daySelect,
+      button("显示全部", () => {
+        selectedWeek = selectedDay = "";
+        draw();
+      }),
+    );
+    const progress = node("div", "", "progress");
+    const meter = node("progress");
+    meter.max = tasks.length;
+    meter.value = tasks.filter((t) => lane(t) === "done").length;
+    meter.setAttribute("aria-label", "学习总进度");
+    progress.append(
+      node(
+        "span",
+        "共 " +
+          weeks.size +
+          " 周 · 已完成 " +
+          meter.value +
+          " / " +
+          tasks.length +
+          " 项",
+      ),
+      meter,
+    );
+    root.append(controls, progress);
+    for (const [week, days] of weeks) {
+      if (selectedWeek && selectedWeek !== week) continue;
+      const shown = days.filter(
+        (t) => !selectedDay || t.dueDate === selectedDay,
+      );
+      if (!shown.length) continue;
+      const section = node("section", "", "study-week");
+      section.append(
+        node("h2", "第 " + Number(week) + " 周 · " + study(days[0])[3]),
+        node("small", days[0].dueDate + " 至 " + days.at(-1).dueDate),
+      );
+      for (const task of shown) {
+        const [, , day, , description] = study(task);
+        const item = card(task, true);
+        const stamp = item.querySelector("time");
+        stamp.textContent =
+          dayLabel(task.dueDate) +
+          " 周" +
+          "日一二三四五六"[new Date(task.dueDate).getUTCDay()];
+        item.classList.add("study-day", lane(task));
+        if (task.dueDate === today()) item.classList.add("today");
+        item.querySelector("small").textContent =
+          "D" + day + " · " + task.key + " · " + lanes[lane(task)];
+        item.querySelector("h3").textContent = description;
+        item.prepend(stamp);
+        section.append(item);
+      }
+      root.append(section);
+    }
+  }
   function draw() {
     const c = board.cycle;
     const tasks = board.items.filter((t) => kind(t) < 0);
+    const schedule = tasks
+      .filter(study)
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    if (!schedule.some((t) => t.dueDate === selectedDay)) selectedDay = "";
+    if (!schedule.some((t) => study(t)[1] === selectedWeek)) selectedWeek = "";
+    if (tab === null || (tab === 6 && !schedule.length))
+      tab = schedule.length ? 6 : 0;
     const current = c ? tasks.filter((t) => t.cycle === c.number) : [];
     const dates = [
       ...new Set(current.map((t) => t.dueDate).filter(Boolean)),
@@ -242,16 +350,18 @@
     intro.append(
       node(
         "small",
-        c
-          ? "SPRINT  " +
+        tab === 6
+          ? schedule[0].dueDate + " — " + schedule.at(-1).dueDate
+          : c
+            ? "SPRINT  " +
               String(c.number).padStart(2, "0") +
               "    /    " +
               time(c.startsAt) +
               " – " +
               time(Date.parse(c.endsAt) - 1)
-          : "ANCALMER   /   PLANS",
+            : "ANCALMER   /   PLANS",
       ),
-      node("h1", edit ? "编辑计划" : "近期计划"),
+      node("h1", tab === 6 ? "Agent 学习计划" : edit ? "编辑计划" : "近期计划"),
     );
     const right = node("div", "", "summary");
     if (!edit) {
@@ -263,7 +373,9 @@
     top.append(intro, right);
     const nav = node("nav");
     nav.setAttribute("aria-label", "计划分类");
-    tabs.forEach((label, i) => {
+    const views = tabs.map((label, i) => ({ label, i }));
+    if (schedule.length) views.unshift({ label: "完整计划", i: 6 });
+    views.forEach(({ label, i }) => {
       const b = button(label, () => {
         if (!busy) {
           tab = i;
@@ -274,6 +386,7 @@
       nav.append(b);
     });
     root.replaceChildren(top, nav, status);
+    if (tab === 6) return calendar(schedule);
     if (edit && (tab === 1 || (c && [0, 3, 4].includes(tab))))
       root.append(compose());
     if (tab === 0) {
@@ -340,7 +453,10 @@
     const items =
       tab === 1
         ? tasks.filter(
-            (t) => (t.cycle == null || t.upcoming) && lane(t) !== "done",
+            (t) =>
+              !study(t) &&
+              (t.cycle == null || t.upcoming) &&
+              lane(t) !== "done",
           )
         : tab === 2
           ? tasks

@@ -393,3 +393,52 @@ test("date-only updates leave status and cycle unchanged", async () => {
   );
   assert.deepEqual(f.calls[1].vars.input, { dueDate: "2028-02-29" });
 });
+
+test("dated tasks leave backlog and use the matching cycle when available", async () => {
+  for (const [dueDate, cycleId] of [
+    ["2027-01-04", "jan"],
+    ["2027-01-10", "jan"],
+    ["2027-01-11", null],
+  ]) {
+    const f = fixture();
+    f.team.issues.nodes = [
+      { ...issue, dueDate, cycle: null, state: { type: "backlog" } },
+    ];
+    const call = (env, op, vars) =>
+      op === "cycles"
+        ? {
+            team: {
+              id: "team",
+              cycles: {
+                nodes: [
+                  {
+                    id: "jan",
+                    startsAt: "2027-01-03T16:00:00Z",
+                    endsAt: "2027-01-10T16:00:00Z",
+                  },
+                ],
+              },
+            },
+          }
+        : f.call(env, op, vars);
+    await change(f.env, { ...update, lane: "scheduled" }, true, call);
+    assert.deepEqual(f.calls.at(-1).vars.input, {
+      stateId: "unstarted",
+      cycleId,
+    });
+  }
+});
+test("scheduling cannot reset work in progress or bypass the recorded date", async () => {
+  const f = fixture();
+  for (const [state, dueDate] of [
+    ["started", "2027-01-04"],
+    ["completed", "2027-01-04"],
+    ["backlog", null],
+  ]) {
+    f.team.issues.nodes = [{ ...issue, dueDate, state: { type: state } }];
+    await assert.rejects(
+      change(f.env, { ...update, lane: "scheduled" }, true, f.call),
+      Invalid,
+    );
+  }
+});
