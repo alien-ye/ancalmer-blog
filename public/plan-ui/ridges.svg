@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 240" fill="none">
+  <defs>
+    <path id="ridge" d="M0 235 Q110 225 173 148 T295 101 Q327 98 369 53 T496 20 T620 -15"/>
+    <g id="fan">
+      <use href="#ridge"/>
+      <use href="#ridge" y="8"/>
+      <use href="#ridge" y="16"/>
+      <use href="#ridge" y="24"/>
+    </g>
+  </defs>
+  <g stroke="#a6ceaa" stroke-opacity=".16">
+    <use href="#fan"/>
+    <use href="#fan" y="32"/>
+    <use href="#fan" y="64"/>
+    <use href="#fan" y="96"/>
+    <use href="#fan" y="128"/>
+    <use href="#fan" y="160"/>
+    <use href="#fan" y="192"/>
+  </g>
+</svg>

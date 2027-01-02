@@ -8,12 +8,10 @@ import Layout from "../layouts/Layout.astro";
   description="按周和日期查看 Agent 学习计划、项目进度与复盘。"
 >
   <link rel="stylesheet" href="/plan-ui/board.css" />
-  <p class="guide-link">
-    <a href="/plan/guide/">阅读完整讲义 · 11 周 / 55 天 ↗</a>
-  </p>
   <PlanTemplates />
-  <section id="plan">
-    <h1>计划</h1>
+  <section id="plan" class="dashboard">
+    <h1>学习计划</h1>
+    <a href="/plan/guide/">完整讲义 ↗</a>
     <p>正在读取公开计划…</p>
     <noscript>请启用 JavaScript 查看计划。</noscript>
   </section>

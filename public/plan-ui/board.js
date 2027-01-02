@@ -318,6 +318,61 @@
     );
     return row;
   }
+  function overview(tasks) {
+    const pending = tasks.filter((t) => lane(t) !== "done");
+    const next =
+      pending.find((t) => t.dueDate === today()) ??
+      pending.find((t) => lane(t) === "doing") ??
+      pending[0];
+    const panel = node("section", "", "overview");
+    const focus = node("div", "", "focus");
+    const link = node("a");
+    link.href = "/plan/guide/";
+    if (next) {
+      const { week, day, topic } = study(next);
+      const label =
+        next.dueDate === today()
+          ? "今日学习"
+          : next.dueDate < today()
+            ? "继续学习"
+            : "下一课";
+      focus.append(
+        node(
+          "small",
+          label +
+            "   /   第 " +
+            week +
+            " 周 · D" +
+            day +
+            "   /   " +
+            next.dueDate,
+        ),
+        node(
+          "h2",
+          lessonFor(next)
+            .content.querySelector("summary")
+            .textContent.replace(/^学习讲义 · /, ""),
+        ),
+        node("p", topic),
+      );
+      link.href += "#" + next.key;
+      link.textContent = "开始学习 →";
+    } else {
+      focus.append(node("small", "课程完成"), node("h2", "所有课程已完成"));
+      link.textContent = "回顾讲义 →";
+    }
+    focus.append(link);
+    const stats = progressFor("课程", tasks);
+    stats.prepend(
+      node(
+        "strong",
+        Math.round((100 * (tasks.length - pending.length)) / tasks.length) +
+          "%",
+      ),
+    );
+    panel.append(focus, stats);
+    return panel;
+  }
   function calendar(tasks) {
     const weeks = new Map();
     for (const t of tasks) {
@@ -359,7 +414,12 @@
         draw();
       }),
     );
-    root.append(controls, progressFor("全部 " + weeks.size + " 周", tasks));
+    if (edit)
+      root.append(controls, progressFor("全部 " + weeks.size + " 周", tasks));
+    else {
+      controls.prepend(node("strong", "课程目录 · " + weeks.size + " 周"));
+      root.append(controls);
+    }
     for (const [week, days] of weeks) {
       if (selectedWeek && selectedWeek !== week) continue;
       const shown = days.filter(
@@ -462,14 +522,19 @@
           ? "第 " + week.week + " 周 · " + week.topic
           : tab === 6
             ? "Agent 学习计划"
-            : edit
-              ? "编辑计划"
-              : "近期计划",
+            : !edit && tab !== 0
+              ? tabs[tab]
+              : edit
+                ? "编辑计划"
+                : "近期计划",
       ),
     );
     const right = node("div", "", "summary");
     if (edit) right.append(button("导入离线完成记录", importCompletions));
     if (!edit) {
+      const guide = node("a", "完整讲义 ↗");
+      guide.href = "/plan/guide/";
+      right.append(guide);
       const link = node("a", "编辑 ↗");
       link.href = "https://edit.ancalmer.com/";
       right.append(link);
@@ -485,12 +550,16 @@
         if (!busy) {
           tab = i;
           draw();
+          root
+            .querySelector('nav [aria-pressed="true"]')
+            .focus({ preventScroll: true });
         }
       });
       b.setAttribute("aria-pressed", String(tab === i));
       nav.append(b);
     });
     root.replaceChildren(top, nav, status);
+    if (!edit && tab === 6) root.append(overview(schedule));
     if (tab === 6) return calendar(schedule);
     if (!preview && edit && (tab === 1 || (c && [0, 3, 4].includes(tab))))
       root.append(compose());
@@ -531,6 +600,7 @@
         const list = active.filter((t) => lane(t) === id),
           col = node("section", "", id);
         col.append(node("h2", lanes[id] + " · " + list.length));
+        if (!edit && !list.length && active.length) continue;
         if (!list.length) col.append(node("p", "暂无任务", "empty"));
         for (const t of list)
           col.append(card(t, !preview, active.length === 1));
@@ -546,7 +616,10 @@
         }
         grid.append(col);
       }
-      root.append(row, grid);
+      root.append(
+        row,
+        !edit && !active.length ? node("p", "本轮暂无任务。", "empty") : grid,
+      );
       return;
     }
     const items =
