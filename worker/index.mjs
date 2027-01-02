@@ -61,8 +61,8 @@ export async function authorized(req, env, bot, verifyKey) {
 const page = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>编辑计划 · Ancalmer</title>
 <link rel="stylesheet" href="/board.css"><script defer src="/board.js"></script></head>
-<body class="plan-editor"><main><a href="https://ancalmer.com/plan/">← 返回公开看板</a>
-<section id="plan" data-edit><h1>编辑计划</h1><p>正在读取 Linear…</p></section></main></body></html>`;
+<body class="plan-editor"><main><header><a href="https://ancalmer.com/plan/">← 返回公开计划</a><strong>编辑模式</strong></header>
+<section id="plan" class="dashboard" data-edit><h1>编辑计划</h1><p>正在读取 Linear…</p></section></main></body></html>`;
 
 async function editorPage(env) {
   if (!env.ASSETS) return page;

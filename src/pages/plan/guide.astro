@@ -10,64 +10,209 @@ const weeks = lessons.filter((l) => l.day === 1);
   title="Agent 工程实战 · 55 天讲义"
   description="从推理成本到持久化编排、检索选型与面试复盘。"
 >
+  <link rel="stylesheet" href="/plan-ui/board.css" />
   <div class="reader">
-    <a href="/plan/">← 返回计划看板</a>
-    <h1>Agent 工程实战</h1>
-    <p>
-      11 周 · 55
-      天。用虚构条款和本地测试账本完成练习。案例数据只用于演示，实验结果请单独记录。
-    </p>
-    <nav aria-label="讲义目录" id="contents">
-      {weeks.map((l) => (
-        <a href={"#" + l.key}>
-          {l.week} · {l.topic}
-        </a>
-      ))}
-    </nav>
-    {lessons.map((l) => (
-      <article id={l.key}>
+    <header>
+      <div>
         <small>
-          {lessonDate(l.week, l.day)} · 第 {l.week} 周 · 第 {l.day} 天 /{" "}
-          {l.topic}
+          {lessonDate(1, 1)} — {lessonDate(11, 5)} · 11 周 / 55 天
         </small>
-        <h2>{l.title}</h2>
-        <AgentLesson lesson={l} />
-        <a href="#contents">回到目录 ↑</a>
-      </article>
-    ))}
+        <h1>Agent 工程实战 · 详细讲义</h1>
+      </div>
+      <a href="/plan/">← 返回学习计划</a>
+    </header>
+    <p>
+      用虚构条款和本地测试账本完成练习。案例数据只用于演示，实验结果请单独记录。
+    </p>
+    <div class="reading-layout">
+      <nav aria-label="讲义目录" id="contents">
+        <strong>课程目录</strong>
+        {weeks.map((w) => (
+          <section>
+            <a href={"#" + w.key}>
+              <b>W{String(w.week).padStart(2, "0")}</b> {w.topic}
+            </a>
+            <div>
+              {lessons
+                .filter((l) => l.week === w.week)
+                .map((l) => (
+                  <a
+                    href={"#" + l.key}
+                    aria-label={lessonDate(l.week, l.day) + " " + l.title}
+                    title={l.title}
+                  >
+                    {lessonDate(l.week, l.day).slice(5).replace("-", "/")}
+                  </a>
+                ))}
+            </div>
+          </section>
+        ))}
+      </nav>
+      <div class="chapters">
+        {lessons.map((l, i) => (
+          <article id={l.key}>
+            <small>
+              {lessonDate(l.week, l.day)} · 第 {l.week} 周 · D{l.day} /{" "}
+              {l.topic}
+            </small>
+            <h2>{l.title}</h2>
+            <AgentLesson lesson={l} />
+            <footer>
+              {i > 0 && <a href={"#" + lessons[i - 1].key}>← 上一课</a>}
+              <a href="#contents">目录 ↑</a>
+              {i < lessons.length - 1 && (
+                <a href={"#" + lessons[i + 1].key}>下一课 →</a>
+              )}
+            </footer>
+          </article>
+        ))}
+      </div>
+    </div>
   </div>
 </Layout>
 <style>
   .reader {
-    max-width: 48rem;
-    margin: 3rem auto;
+    --accent: #a54228;
+    margin: 32px auto 60px;
+    line-height: 1.55;
   }
-  .reader h1,
+  .reader header,
+  .reader footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .reader header,
+  .reader nav section {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 12px;
+  }
+  .reader h1 {
+    font: 600 clamp(26px, 4vw, 36px)/1.3 var(--serif);
+    margin: 4px 0;
+  }
   .reader h2 {
-    font-family: var(--serif);
-    margin: 1rem 0;
+    font: 600 clamp(22px, 3vw, 28px)/1.45 var(--serif);
+    margin: 10px 0;
+  }
+  .reader small,
+  .reader > p {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .reader a {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .reading-layout {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 20px;
+    margin-top: 24px;
+  }
+  .reader nav,
+  .reader article {
+    background: #fffefa;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px;
+    scroll-margin: 16px;
   }
   .reader nav {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-    gap: 1rem;
-    margin: 2rem 0;
+    position: sticky;
+    top: 16px;
+    max-height: calc(100vh - 32px);
+    overflow: auto;
   }
-  .reader a,
-  .reader small {
+  .reader nav section {
+    margin-top: 14px;
+  }
+  .reader nav b {
     color: var(--accent);
+    margin-right: 6px;
+  }
+  .reader nav section div {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 3px;
+    margin-top: 6px;
+  }
+  .reader nav div a {
+    text-align: center;
+    background: #eff1eb;
+    line-height: 38px;
+    border-radius: 6px;
+    font-size: 12px;
+  }
+  .reader nav div a:hover,
+  .reader nav div a[aria-current] {
+    background: var(--ink);
+    color: white;
   }
   .reader article {
-    padding: 2rem 0;
+    padding: clamp(16px, 3vw, 32px);
+    margin-bottom: 20px;
+  }
+  .reader article:target {
+    border-color: #64836d;
+  }
+  .reader footer {
     border-top: 1px solid var(--line);
-    scroll-margin-top: 1rem;
+    margin-top: 20px;
+    padding-top: 10px;
+  }
+  .reader footer a {
+    padding: 10px 0;
+    color: var(--accent);
+  }
+  @media (max-width: 860px) {
+    .reading-layout {
+      display: block;
+    }
+    .reader nav {
+      position: static;
+      max-height: 44vh;
+      margin-bottom: 16px;
+      padding: 12px;
+    }
+    .reader nav div a {
+      line-height: 44px;
+    }
   }
   @media print {
+    .reading-layout {
+      display: block;
+    }
+    .reader nav,
+    .reader footer,
+    .reader header a {
+      display: none;
+    }
     .reader article {
       break-before: page;
-    }
-    .reader article > a {
-      display: none;
+      border: 0;
+      padding: 0;
     }
   }
 </style>
+<script>
+  function highlightLesson() {
+    const contents = document.getElementById("contents");
+    if (!contents) return;
+    contents.querySelector("[aria-current]")?.removeAttribute("aria-current");
+    const item = Array.from(contents.querySelectorAll("div a")).find(
+      (a) => a.getAttribute("href") === location.hash,
+    );
+    if (!item) return;
+    item.setAttribute("aria-current", "location");
+    contents.scrollTop =
+      item.getBoundingClientRect().top -
+      contents.getBoundingClientRect().top +
+      contents.scrollTop -
+      contents.clientHeight / 2;
+  }
+  highlightLesson();
+  window.addEventListener("hashchange", highlightLesson);
+</script>

@@ -1,4 +1,5 @@
 .plan-editor {
+  --sans: system-ui, sans-serif;
   --paper: #f7f6f2;
   --ink: #20362c;
   --muted: #596858;
@@ -14,7 +15,7 @@
 }
 .plan-editor main {
   max-width: 1024px;
-  padding: 38px 5%;
+  padding: 20px clamp(16px, 4vw, 48px);
   margin: auto;
 }
 .plan-editor a {
@@ -300,21 +301,59 @@
   font-size: 14px;
   color: var(--accent);
 }
-.plan-editor .lesson {
+
+.lesson {
+  font: 16px/1.85 system-ui;
+  max-width: 48rem;
   overflow-wrap: anywhere;
-  line-height: 1.8;
+  min-width: 0;
 }
-.plan-editor .lesson pre {
+.lesson p {
+  margin: 0.5rem 0 1rem;
+}
+.references {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 1rem;
+  font-size: 0.94rem;
+}
+.lesson a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 4px;
+}
+.lesson h4 {
+  font-size: 1rem;
+  margin: 1.25rem 0 0.25rem;
+}
+.lesson ol {
+  padding-left: 1.6rem;
+  list-style: decimal;
+  margin: 0.5rem 0 1rem;
+}
+.lesson li + li {
+  margin-top: 0.55rem;
+}
+.lesson li::marker {
+  color: var(--accent);
+  font-weight: bold;
+}
+.lesson aside,
+.lesson pre {
+  background: var(--paper);
+  padding: 1rem;
+  border-left: 3px solid var(--accent);
+  margin: 1rem 0;
+}
+.lesson pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  font-size: 14px;
 }
-.plan-editor .lesson a {
-  margin-right: 0.75rem;
-  text-decoration: underline;
-}
-.plan-editor .lesson aside {
-  background: var(--paper);
-  padding: 12px;
+.lesson aside p {
+  margin: 0;
 }
 #plan .study-week .progress {
   margin: 10px 0;
@@ -738,5 +777,85 @@
   }
   #plan .month {
     scroll-margin: 12px;
+  }
+}
+.plan-editor header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+}
+.plan-editor a {
+  text-decoration: none;
+}
+.plan-editor #plan .overview {
+  background-image: linear-gradient(115deg, #20362c, #305440);
+}
+.plan-editor #plan .tools {
+  margin: 4px 0;
+  grid-row: 3;
+}
+.plan-editor #plan .tools button:last-child {
+  color: var(--accent);
+}
+#plan .tools button:hover {
+  border-color: currentColor;
+}
+#plan .week-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
+  gap: 8px;
+}
+#plan.dashboard .week-strip button {
+  background: #fffefa;
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  min-height: 68px;
+  border-radius: 10px;
+}
+#plan.dashboard .week-strip [aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+#plan .week-strip [aria-pressed="true"] small {
+  color: #e2ecdc;
+}
+#plan .week-strip [aria-current] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+#plan .week-strip button strong {
+  width: auto;
+  margin: 0;
+  font-size: 16px;
+}
+#plan.dashboard > .study-day,
+#plan.dashboard .lanes .study-day {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 10px 0;
+}
+#plan .lanes .study-day.today {
+  border-color: var(--accent);
+}
+#plan .lanes.editable .empty {
+  border: 1px dashed var(--line);
+  padding: 16px;
+  border-radius: 10px;
+}
+#plan .daily-guide[open] {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 860px) {
+  #plan .week-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #plan.dashboard .week-strip button {
+    padding: 6px 2px;
+  }
+  #plan .week-strip small {
+    font-size: 11px;
   }
 }
