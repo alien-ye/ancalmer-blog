@@ -272,3 +272,31 @@
     margin-top: 6px;
   }
 }
+.guide-link {
+  margin: 2rem 0 0;
+  color: var(--accent);
+}
+#plan .daily-guide {
+  grid-column: 1/-1;
+  width: 100%;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  margin-top: 0.65rem;
+  padding-top: 0.55rem;
+}
+#plan .daily-guide summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.7;
+  display: list-item;
+  list-style: revert;
+}
+#plan .daily-guide[open] summary {
+  margin-bottom: 1rem;
+}
+#plan .daily-guide > a {
+  font-size: 14px;
+  color: var(--accent);
+}

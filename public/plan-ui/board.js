@@ -317,7 +317,16 @@
         if (task.dueDate === today()) item.classList.add("today");
         item.querySelector("small").textContent =
           "D" + day + " · " + task.key + " · " + lanes[lane(task)];
-        item.querySelector("h3").textContent = description;
+        const lesson = document.getElementById("lesson-" + task.key);
+        item.querySelector("h3").textContent = lesson
+          ? description.split(/ · (?:阅读|反问|验收)：/u)[0]
+          : description;
+        if (lesson) {
+          const content = lesson.content.cloneNode(true);
+          const details = content.querySelector("details");
+          details.open = !!selectedDay || task.dueDate === today();
+          item.append(content);
+        }
         item.prepend(stamp);
         section.append(item);
       }

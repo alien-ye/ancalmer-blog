@@ -1,0 +1,118 @@
+---
+import data from "../lib/agent-lessons.json";
+import { readFileSync } from "node:fs";
+interface Props {
+  lesson: (typeof data.lessons)[number];
+}
+const { lesson: l } = Astro.props;
+const sources: Record<string, string> = data.reading;
+const code =
+  l.week === 1 && l.day === 1
+    ? readFileSync("public/plan/tokens.py", "utf8")
+    : "";
+---
+
+<div class="lesson">
+  <p>{l.concept}</p>
+  <div class="references">
+    <strong>先读</strong>
+    {l.reading.map((name) => (
+      <a href={sources[name]} target="_blank" rel="noopener noreferrer">
+        {name.replaceAll("_", " ")} ↗
+      </a>
+    ))}
+  </div>
+  <h4>动手做</h4>
+  <ol>
+    {l.steps.map((step) => (
+      <li>{step}</li>
+    ))}
+  </ol>
+  {code && (
+    <>
+      <a href="/plan/tokens.py" download>
+        下载分词脚本
+      </a>
+      <p>
+        在下载目录运行 <code>uv run tokens.py</code>
+        。首次运行需要联网下载依赖和词表。输出依次是词元数、原文和编号。
+      </p>
+      <pre><code>{code}</code></pre>
+    </>
+  )}
+  {l.week === 1 && l.day === 2 && (
+    <>
+      <a download href="/plan/experiment.csv">
+        下载 45 行实验记录表（CSV）
+      </a>
+      <p>
+        从发出请求开始计时。首字后平均每词元耗时 ≈（总耗时 −
+        首字耗时）÷（实际输出词元数 −
+        1）。这只是端到端估计，流式分块可能一次返回多个词元。
+      </p>
+    </>
+  )}
+  <aside>
+    <strong>案例</strong>
+    <p>{l.example}</p>
+  </aside>
+  <h4>完成标准</h4>
+  <p>{l.deliverable}</p>
+  <h4>面试追问</h4>
+  <p>{l.question}</p>
+</div>
+<style>
+  .lesson {
+    font: 16px/1.85 system-ui;
+    max-width: 48rem;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  .lesson p {
+    margin: 0.5rem 0 1rem;
+  }
+  .references {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 1rem;
+    font-size: 0.94rem;
+  }
+  .lesson a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-underline-offset: 4px;
+  }
+  .lesson h4 {
+    font-size: 1rem;
+    margin: 1.25rem 0 0.25rem;
+  }
+  .lesson ol {
+    padding-left: 1.6rem;
+    list-style: decimal;
+    margin: 0.5rem 0 1rem;
+  }
+  .lesson li + li {
+    margin-top: 0.55rem;
+  }
+  .lesson li::marker {
+    color: var(--accent);
+    font-weight: bold;
+  }
+  .lesson aside,
+  .lesson pre {
+    background: var(--paper);
+    padding: 1rem;
+    border-left: 3px solid var(--accent);
+    margin: 1rem 0;
+  }
+  .lesson pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+  }
+  .lesson aside p {
+    margin: 0;
+  }
+</style>
