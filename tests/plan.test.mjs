@@ -550,12 +550,12 @@ function courseFixture(nodes = [studyIssue]) {
           projects: { nodes: [], pageInfo: { hasNextPage: false } },
         },
       };
-    if (op === "cycleCreate" || op === "projectCreate") {
+    if (op === "projectCreate") {
       f.calls.push({ op, vars });
       return {
         result: {
           success: true,
-          cycle: { id: "created" },
+
           project: { id: "course" },
         },
       };
@@ -595,23 +595,39 @@ test("enrollment is restricted to authenticated bot, owner, and course identifie
   await change(f.env, body, true, f.call);
   assert.deepEqual(f.calls.at(-1).vars.input, { projectId: "course" });
 });
-test("explicit scheduling reuses matching weeks and creates only contiguous missing weeks", async () => {
+test("explicit scheduling uses only generated cycles", async () => {
   const body = { key: "ANC-58", updatedAt: issue.updatedAt, align: "cycle" };
-  for (const dueDate of ["2027-01-04", "2027-01-11", "2027-01-18"]) {
-    const f = courseFixture([{ ...studyIssue, dueDate }]);
-    if (dueDate === "2027-01-18") {
-      await assert.rejects(change(f.env, body, true, f.call), Conflict);
-      continue;
+  const f = courseFixture();
+  await change(f.env, body, true, f.call);
+  assert.equal(f.calls.at(-1).vars.input.cycleId, "next");
+  const missing = courseFixture([{ ...studyIssue, dueDate: "2027-01-11" }]);
+  await assert.rejects(change(missing.env, body, true, missing.call), Conflict);
+  assert.equal(missing.calls.length, 1);
+});
+test("window migration requires opt-in, course ownership, bot and exact previous setting", async () => {
+  const f = courseFixture([
+    { ...studyIssue, project: { name: "Agent 工程实战 · 55 天" } },
+  ]);
+  const body = { key: "ANC-58", updatedAt: issue.updatedAt, align: "window" };
+  let count = 2;
+  const call = async (env, op, vars) => {
+    if (op === "cycles")
+      return { team: { id: "team", upcomingCycleCount: count } };
+    if (op === "window") {
+      assert.deepEqual(vars, { id: "team" });
+      count = 12;
+      return {
+        result: {
+          success: true,
+          team: { id: "team", upcomingCycleCount: count },
+        },
+      };
     }
-    await change(f.env, body, true, f.call);
-    assert.equal(
-      f.calls.at(-1).vars.input.cycleId,
-      dueDate === "2027-01-04" ? "next" : "created",
-    );
-    if (dueDate === "2027-01-11")
-      assert.equal(
-        Date.parse(f.calls.at(-2).vars.input.startsAt),
-        Date.parse(week.endsAt),
-      );
-  }
+    return f.call(env, op, vars);
+  };
+  await assert.rejects(change(f.env, body, true, call), Invalid);
+  f.env.COURSE_SETUP = "extend-12";
+  await assert.rejects(change(f.env, body, false, call), Invalid);
+  assert.equal(await change(f.env, body, true, call), "ANC-58");
+  await assert.rejects(change(f.env, body, true, call), Conflict);
 });

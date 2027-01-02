@@ -19,7 +19,7 @@ export const queries = {
     }
   }`,
   cycles: `query Schedule($team:String!) {
-    team(id:$team) { id cycles(first:50) { nodes { id startsAt endsAt } } }
+    team(id:$team) { id upcomingCycleCount cycles(first:50) { nodes { id startsAt endsAt } } }
   }`,
   projects: `query Projects($team:String!) {
     team(id:$team){ id projects(first:50){pageInfo{hasNextPage} nodes{id name}} }
@@ -27,8 +27,8 @@ export const queries = {
   projectCreate: `mutation CourseProject($input:ProjectCreateInput!){
     result:projectCreate(input:$input){success project{id}}
   }`,
-  cycleCreate: `mutation CourseCycle($input:CycleCreateInput!){
-    result:cycleCreate(input:$input){success cycle{id}}
+  window: `mutation ExtendCourseWindow($id:String!){
+    result:teamUpdate(id:$id,input:{upcomingCycleCount:12}){success team{id upcomingCycleCount}}
   }`,
   create: `mutation Create($input:IssueCreateInput!) {
     result:issueCreate(input:$input){success issue {identifier}}
@@ -209,7 +209,7 @@ export async function change(env, body, bot, call = linear) {
     body.align !== undefined &&
     (!bot ||
       !body.key ||
-      !["project", "cycle"].includes(body.align) ||
+      !["project", "cycle", "window"].includes(body.align) ||
       Object.keys(body).length !== 3)
   )
     throw new Invalid();
@@ -268,6 +268,24 @@ export async function change(env, body, bot, call = linear) {
     : {};
   if (body.align) {
     if (!eligible(board, issue)) throw new Conflict();
+    if (body.align === "window") {
+      if (
+        env.COURSE_SETUP !== "extend-12" ||
+        issue.project?.name !== projectName
+      )
+        throw new Invalid();
+      const { team } = await call(env, "cycles", { team: env.LINEAR_TEAM_ID });
+      if (team?.id !== env.LINEAR_TEAM_ID || team.upcomingCycleCount !== 2)
+        throw new Conflict();
+      const { result } = await call(env, "window", { id: team.id });
+      if (
+        !result?.success ||
+        result.team?.id !== team.id ||
+        result.team.upcomingCycleCount !== 12
+      )
+        throw new Conflict();
+      return issue.identifier;
+    }
     if (body.align === "project") {
       if (issue.project) throw new Conflict();
       input.projectId = await courseProject(env, call);
@@ -363,28 +381,8 @@ async function courseCycle(env, date, call) {
   const cycles = team.cycles.nodes;
   const existing = matchDate(cycles, date);
   if (existing) return existing.id;
-  const week = 7 * 86400000;
-  const next = Math.max(...cycles.map((c) => Date.parse(c.endsAt)));
-  // Only extend contiguous seven-day periods, never change team settings.
-  const day = Date.parse(date + "T12:00:00+08:00");
-  if (!(
-    day >= next &&
-    day < next + week &&
-    cycles.some(
-      (c) =>
-        Date.parse(c.startsAt) === next - week && Date.parse(c.endsAt) === next,
-    )
-  ))
-    throw new Conflict();
-  const { result } = await call(env, "cycleCreate", {
-    input: {
-      teamId: team.id,
-      startsAt: new Date(next).toISOString(),
-      endsAt: new Date(next + week).toISOString(),
-    },
-  });
-  if (!result?.success || !result.cycle?.id) throw new Conflict();
-  return result.cycle.id;
+  // Linear provisions cycles asynchronously from the team window.
+  throw new Conflict();
 }
 export async function reconcile(env, call = linear) {
   const board = await loadBoard(env, call);
