@@ -442,3 +442,39 @@ test("scheduling cannot reset work in progress or bypass the recorded date", asy
     );
   }
 });
+
+test("each calendar lesson has a matching printable chapter and three steps", async () => {
+  const { reading, lessons } = JSON.parse(
+    await readFile("src/lib/agent-lessons.json", "utf8"),
+  );
+  const board = await readFile("dist/plan/index.html", "utf8");
+  const guide = await readFile("dist/plan/guide/index.html", "utf8");
+  assert.equal(lessons.length, 55);
+  assert.equal(new Set(lessons.map((l) => l.key)).size, 55);
+  for (const [i, l] of lessons.entries()) {
+    assert.equal(l.week, Math.floor(i / 5) + 1);
+    assert.equal(l.day, (i % 5) + 1);
+    assert.equal(l.steps.length, 3);
+    for (const field of [
+      l.title,
+      l.concept,
+      l.example,
+      l.deliverable,
+      l.question,
+      ...l.steps,
+    ])
+      assert.ok(field.trim());
+    for (const name of l.reading)
+      assert.equal(new URL(reading[name]).protocol, "https:");
+    assert.ok(board.includes('id="lesson-' + l.key + '"'));
+    assert.ok(guide.includes('id="' + l.key + '"'));
+  }
+});
+test("experiment matrix covers 9 conditions with five trials each", async () => {
+  const [, ...rows] = (await readFile("dist/plan/experiment.csv", "utf8"))
+    .trim()
+    .split(/\r?\n/);
+  assert.equal(rows.length, 45);
+  assert.equal(new Set(rows).size, 45);
+  for (const row of rows) assert.equal(row.split(",").length, 13);
+});

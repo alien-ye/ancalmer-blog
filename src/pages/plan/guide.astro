@@ -1,0 +1,71 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import AgentLesson from "../../components/AgentLesson.astro";
+import { lessons } from "../../lib/agent-lessons.json";
+const weeks = lessons.filter((l) => l.day === 1);
+---
+
+<Layout
+  title="Agent 工程实战 · 55 天讲义"
+  description="从推理成本到持久化编排、检索选型与面试复盘。"
+>
+  <div class="reader">
+    <a href="/plan/">← 返回计划看板</a>
+    <h1>Agent 工程实战</h1>
+    <p>
+      11 周 · 55
+      天。用虚构条款和本地测试账本完成练习。案例数据只用于演示，实验结果请单独记录。
+    </p>
+    <nav aria-label="讲义目录" id="contents">
+      {weeks.map((l) => (
+        <a href={"#" + l.key}>
+          {l.week} · {l.topic}
+        </a>
+      ))}
+    </nav>
+    {lessons.map((l) => (
+      <article id={l.key}>
+        <small>
+          第 {l.week} 周 · 第 {l.day} 天 / {l.topic}
+        </small>
+        <h2>{l.title}</h2>
+        <AgentLesson lesson={l} />
+        <a href="#contents">回到目录 ↑</a>
+      </article>
+    ))}
+  </div>
+</Layout>
+<style>
+  .reader {
+    max-width: 48rem;
+    margin: 3rem auto;
+  }
+  .reader h1,
+  .reader h2 {
+    font-family: var(--serif);
+    margin: 1rem 0;
+  }
+  .reader nav {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: 1rem;
+    margin: 2rem 0;
+  }
+  .reader a,
+  .reader small {
+    color: var(--accent);
+  }
+  .reader article {
+    padding: 2rem 0;
+    border-top: 1px solid var(--line);
+    scroll-margin-top: 1rem;
+  }
+  @media print {
+    .reader article {
+      break-before: page;
+    }
+    .reader article > a {
+      display: none;
+    }
+  }
+</style>
