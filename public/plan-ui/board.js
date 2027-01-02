@@ -144,9 +144,12 @@
       (date === today() ? "今天 · " : "") + date.slice(5).replace("-", "/")
     );
   }
-  function card(t, canMove) {
+  function card(t, canMove, expandLesson = false) {
     const box = node("article");
     const k = kind(t);
+    const lesson = study(t) && document.getElementById("lesson-" + t.key);
+    const title = k > 0 ? t.title.slice(prefixes[k].length) : t.title;
+    const heading = tab === 6 ? study(t)[4] : title;
     box.append(
       node(
         "small",
@@ -154,7 +157,10 @@
           .filter(Boolean)
           .join("  ·  "),
       ),
-      node("h3", k > 0 ? t.title.slice(prefixes[k].length) : t.title),
+      node(
+        "h3",
+        lesson ? heading.split(/ · (?:阅读|反问|验收)：/u)[0] : heading,
+      ),
     );
     if (t.dueDate) {
       const due = node(
@@ -204,6 +210,12 @@
         }),
       );
       box.append(tools);
+    }
+    if (lesson) {
+      const content = lesson.content.cloneNode(true);
+      content.querySelector("details").open =
+        expandLesson || t.dueDate === today();
+      box.append(content);
     }
     return box;
   }
@@ -306,8 +318,8 @@
         node("small", days[0].dueDate + " 至 " + days.at(-1).dueDate),
       );
       for (const task of shown) {
-        const [, , day, , description] = study(task);
-        const item = card(task, true);
+        const [, , day] = study(task);
+        const item = card(task, true, !!selectedDay);
         const stamp = item.querySelector("time");
         stamp.textContent =
           dayLabel(task.dueDate) +
@@ -317,16 +329,6 @@
         if (task.dueDate === today()) item.classList.add("today");
         item.querySelector("small").textContent =
           "D" + day + " · " + task.key + " · " + lanes[lane(task)];
-        const lesson = document.getElementById("lesson-" + task.key);
-        item.querySelector("h3").textContent = lesson
-          ? description.split(/ · (?:阅读|反问|验收)：/u)[0]
-          : description;
-        if (lesson) {
-          const content = lesson.content.cloneNode(true);
-          const details = content.querySelector("details");
-          details.open = !!selectedDay || task.dueDate === today();
-          item.append(content);
-        }
         item.prepend(stamp);
         section.append(item);
       }
@@ -443,7 +445,7 @@
           col = node("section", "", id);
         col.append(node("h2", lanes[id] + " · " + list.length));
         if (!list.length) col.append(node("p", "暂无任务", "empty"));
-        for (const t of list) col.append(card(t, true));
+        for (const t of list) col.append(card(t, true, active.length === 1));
         if (edit) {
           col.ondragover = (e) => {
             if (drag) e.preventDefault();
