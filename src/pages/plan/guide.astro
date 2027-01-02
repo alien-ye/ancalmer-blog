@@ -202,9 +202,9 @@ const weeks = lessons.filter((l) => l.day === 1);
     const contents = document.getElementById("contents");
     if (!contents) return;
     contents.querySelector("[aria-current]")?.removeAttribute("aria-current");
-    const item = Array.from(contents.querySelectorAll("div a")).find(
-      (a) => a.getAttribute("href") === location.hash,
-    );
+    const item = Array.from(
+      contents.querySelectorAll(":scope section > div > a"),
+    ).find((a) => a.getAttribute("href") === location.hash);
     if (!item) return;
     item.setAttribute("aria-current", "location");
     contents.scrollTop =
